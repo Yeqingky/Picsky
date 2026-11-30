@@ -1,19 +1,9 @@
 import type { ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
-import {
-  CloudUpload,
-  HardDrive,
-  Images,
-  KeyRound,
-  Mail,
-  Server,
-  ShieldCheck,
-  User,
-} from 'lucide-react';
+import { CloudUpload, HardDrive, Images, Mail, Server, ShieldCheck, User } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { imagesApi, policiesApi } from '../api/images';
-import { keysApi } from '../api/keys';
 import { useAuth } from '../hooks/useAuth';
 import { useDelayedLoading } from '../hooks/useDelayedLoading';
 import { PageHeader } from '../components/PageHeader';
@@ -91,9 +81,8 @@ function InfoRow({ label, children }: { label: string; children: ReactNode }) {
 /** 仪表盘 (/): 聚合账号, 配额, 最近上传与已有路由入口 */
 export default function DashboardPage() {
   const { t } = useTranslation();
-  const { user, isLoading, refresh, hasPermission } = useAuth();
+  const { user, isLoading, refresh } = useAuth();
   const navigate = useNavigate();
-  const canManageKeys = hasPermission('manage_keys');
 
   const imagesQuery = useQuery({
     queryKey: ['images', 'dashboard'],
@@ -110,16 +99,9 @@ export default function DashboardPage() {
     queryFn: policiesApi.listMine,
     enabled: user !== null,
   });
-  const keysQuery = useQuery({
-    queryKey: ['keys'],
-    queryFn: keysApi.list,
-    enabled: canManageKeys,
-  });
 
   // 局部刷新走延迟骨架 (docs/webui.md 第 3 节)
-  const showStatsSkeleton = useDelayedLoading(
-    policiesQuery.isPending || (canManageKeys && keysQuery.isPending),
-  );
+  const showStatsSkeleton = useDelayedLoading(policiesQuery.isPending);
   const showRecentSkeleton = useDelayedLoading(recentQuery.isPending);
 
   if (isLoading) return <DashboardSkeleton />;
@@ -147,12 +129,11 @@ export default function DashboardPage() {
     limit === null ? occupied : isByteQuota ? quotaDetail : `${quotaDetail} - ${occupied}`;
 
   const policies = policiesQuery.data?.items ?? [];
-  const activeKeys = keysQuery.data?.filter((key) => key.revoked_at === null).length;
   const defaultPolicy = policies.find((policy) => policy.id === user.default_policy_id);
   const recent = recentQuery.data?.items ?? [];
 
   // 骨架格数与真实数字格一致, 避免加载完成后跳动 (docs/webui.md 第 3 节)
-  const tileCount = 4 + (remaining === null ? 0 : 1) + (canManageKeys ? 1 : 0);
+  const tileCount = 4 + (remaining === null ? 0 : 1);
 
   const tiles = [
     {
@@ -177,16 +158,6 @@ export default function DashboardPage() {
       label: t('dashboard.stats.policiesLabel'),
       value: policiesQuery.data ? formatNumber(policies.length) : '-',
     },
-    ...(canManageKeys
-      ? [
-          {
-            key: 'keys',
-            icon: <KeyRound />,
-            label: t('dashboard.stats.keysLabel'),
-            value: activeKeys === undefined ? '-' : formatNumber(activeKeys),
-          },
-        ]
-      : []),
     {
       key: 'email',
       icon: <Mail />,

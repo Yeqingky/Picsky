@@ -26,19 +26,8 @@ func NewAuth(svc *service.Services) *Auth {
 	return &Auth{svc: svc}
 }
 
-// Resolve 解析 Bearer 令牌或会话 cookie; 未携带凭据时返回 nil, nil.
+// Resolve 解析会话 cookie; 未携带凭据时返回 nil, nil.
 func (a *Auth) Resolve(c *gin.Context) (*service.Principal, error) {
-	if header := strings.TrimSpace(c.GetHeader("Authorization")); header != "" {
-		if token, ok := bearerToken(header); ok {
-			key, err := a.svc.Keys.Authenticate(token)
-			if err != nil {
-				return nil, err
-			}
-			return a.svc.Auth.PrincipalFor(key.UserID, &key.ID, key.Scopes)
-		}
-		return nil, apperr.ErrUnauthorized.WithMessage("Authorization 头格式非法, 需要 Bearer <access_key>.<secret>")
-	}
-
 	if cookie, err := c.Cookie(SessionCookieName); err == nil && strings.TrimSpace(cookie) != "" {
 		principal, err := a.svc.Auth.SessionPrincipal(cookie)
 		if err != nil {
@@ -99,17 +88,4 @@ func Principal(c *gin.Context) *service.Principal {
 		return nil
 	}
 	return principal
-}
-
-// bearerToken 提取 Bearer 令牌.
-func bearerToken(header string) (string, bool) {
-	parts := strings.SplitN(header, " ", 2)
-	if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
-		return "", false
-	}
-	token := strings.TrimSpace(parts[1])
-	if token == "" {
-		return "", false
-	}
-	return token, true
 }

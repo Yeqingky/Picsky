@@ -3,6 +3,7 @@
 ## 移除
 
 - 移除 Lsky Pro v1 兼容层: 删除 `internal/lsky` 包与 `/lsky/api/v1/*` 路由, 移除 `PICSKY_LSKY_COMPAT_ENABLED` / `PICSKY_LSKY_COMPAT_PREFIX` 配置项, 前端开发代理及相关文档; 原生 API 不受影响.
+- 移除 API 密钥: 删除密钥模型, 服务, `/api/v1/keys` 路由与 Bearer 认证, 移除 `manage_keys` 权限位及 WebUI 密钥页; 接口仅保留会话 Cookie 认证; 迁移 18 删除 `api_keys` 表并清理用户组遗留权限位.
 
 # v0.6.4
 

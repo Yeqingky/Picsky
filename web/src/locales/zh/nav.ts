@@ -5,7 +5,6 @@ export const nav = {
   dashboard: '仪表盘',
   upload: '上传',
   gallery: '图库',
-  keys: 'API 密钥',
   profile: '个人设置',
   admin: '管理后台',
   adminOverview: '概览',

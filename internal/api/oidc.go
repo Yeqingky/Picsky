@@ -61,7 +61,7 @@ func (s *Server) oidcStart(c *gin.Context) {
 
 // oidcBindStart 发起绑定授权; 仅允许会话登录用户.
 func (s *Server) oidcBindStart(c *gin.Context) {
-	principal := s.sessionPrincipal(c)
+	principal := middleware.Principal(c)
 	if principal == nil {
 		return
 	}
@@ -85,17 +85,6 @@ func (s *Server) oidcBindStart(c *gin.Context) {
 	s.setOIDCModeCookie(c, "bind", int(oidcStateCookieTTL.Seconds()))
 	c.Header("Cache-Control", "no-store")
 	c.Redirect(http.StatusFound, result.AuthURL)
-}
-
-// sessionPrincipal 限制第三方账号管理仅使用会话登录, 不接受 API 密钥.
-func (s *Server) sessionPrincipal(c *gin.Context) *service.Principal {
-	principal := middleware.Principal(c)
-	if principal == nil || principal.APIKeyID != nil {
-		err := apperr.ErrForbidden.WithMessage("第三方账号管理仅支持会话登录")
-		c.AbortWithStatusJSON(err.Status, err)
-		return nil
-	}
-	return principal
 }
 
 // oidcCallback 处理提供方回调: 校验 state cookie, 消费授权码并签发会话.
@@ -163,7 +152,7 @@ func (s *Server) oidcCallback(c *gin.Context) {
 
 // listOIDCBindings 返回当前用户已绑定的第三方身份.
 func (s *Server) listOIDCBindings(c *gin.Context) {
-	principal := s.sessionPrincipal(c)
+	principal := middleware.Principal(c)
 	if principal == nil {
 		return
 	}
@@ -177,7 +166,7 @@ func (s *Server) listOIDCBindings(c *gin.Context) {
 
 // unbindOIDCIdentity 解除当前用户的第三方绑定.
 func (s *Server) unbindOIDCIdentity(c *gin.Context) {
-	principal := s.sessionPrincipal(c)
+	principal := middleware.Principal(c)
 	if principal == nil {
 		return
 	}

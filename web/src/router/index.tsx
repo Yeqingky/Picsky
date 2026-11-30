@@ -16,7 +16,6 @@ import ResetPasswordPage from '../pages/ResetPasswordPage';
 import DashboardPage from '../pages/DashboardPage';
 import UploadPage from '../pages/UploadPage';
 import GalleryPage from '../pages/GalleryPage';
-import KeysPage from '../pages/KeysPage';
 import ProfilePage from '../pages/ProfilePage';
 import NotFoundPage from '../pages/NotFoundPage';
 
@@ -84,10 +83,6 @@ export const router = createBrowserRouter([
               { index: true, element: <DashboardPage /> },
               { path: 'upload', element: <UploadPage /> },
               { path: 'gallery', element: <GalleryPage /> },
-              {
-                path: 'keys',
-                element: guarded(['manage_keys'], <KeysPage />),
-              },
               { path: 'profile', element: <ProfilePage /> },
               { path: '403', element: <ForbiddenPage /> },
               {

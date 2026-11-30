@@ -18,7 +18,6 @@ export const dashboard = {
     assetsLabel: '图库资产',
     remainingLabel: '剩余容量',
     policiesLabel: '存储策略',
-    keysLabel: 'API 密钥',
     emailLabel: '邮箱状态',
     totpLabel: '两步验证',
     verified: '已验证',

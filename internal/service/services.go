@@ -19,7 +19,6 @@ type Services struct {
 	Audit    *Audit
 	Captcha  *Captcha
 	Mailer   *Mailer
-	Keys     *Keys
 	Auth     *Auth
 	Policies *Policies
 	Images   *Images
@@ -44,7 +43,6 @@ func New(cfg *config.Config, database *gorm.DB, log *slog.Logger) (*Services, er
 	audit := NewAudit(database)
 	captcha := NewCaptcha(settings)
 	mailer := NewMailer(settings, log)
-	keys := NewKeys(database, cfg.SecretKey)
 	auth := NewAuth(database, settings, cipher, audit, captcha, mailer, cfg.SecretKey, log)
 	policies := NewPolicies(database, cfg, settings, cipher, audit, log)
 	images := NewImages(database, settings, audit, policies, log)
@@ -65,7 +63,6 @@ func New(cfg *config.Config, database *gorm.DB, log *slog.Logger) (*Services, er
 		Audit:    audit,
 		Captcha:  captcha,
 		Mailer:   mailer,
-		Keys:     keys,
 		Auth:     auth,
 		Policies: policies,
 		Images:   images,

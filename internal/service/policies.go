@@ -317,7 +317,6 @@ func (p *Policies) List() ([]PolicyView, error) {
 }
 
 // AllowedFor 返回主体可用的启用策略: 用户组具备 manage_policies 时视为可访问全部策略.
-// 判定依据是用户组的权限, 而非 API 密钥的权限子集, 避免受限密钥失去存储可见性.
 func (p *Policies) AllowedFor(principal *Principal) ([]model.StoragePolicy, error) {
 	query := p.db.Where("enabled = ?", true).Order("sort ASC, id ASC")
 	groupHasAll := principal.Group != nil && principal.Group.Permissions.Has(model.PermManagePolicies)

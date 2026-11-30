@@ -83,11 +83,6 @@ func (s *Server) Register(router *gin.Engine) {
 	user.POST("/images/batch-delete", s.batchDeleteImages)
 	user.GET("/policies", s.userPolicies)
 
-	keys := user.Group("/keys", middleware.Require(model.PermManageKeys))
-	keys.GET("", s.listKeys)
-	keys.POST("", s.createKey)
-	keys.DELETE("/:id", s.revokeKey)
-
 	admin := group.Group("/admin", s.auth.Required(), s.requireAdminArea())
 	admin.GET("/stats", s.adminStats)
 

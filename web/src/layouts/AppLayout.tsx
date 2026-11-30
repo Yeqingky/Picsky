@@ -7,7 +7,6 @@ import {
   Gauge,
   HardDrive,
   History,
-  KeyRound,
   Images,
   LayoutDashboard,
   LogOut,
@@ -76,13 +75,6 @@ function buildNavItems(permissions: readonly string[]): NavItem[] {
       labelKey: 'nav.gallery',
       path: '/gallery',
       icon: <Images className={ICON_CLASS} />,
-    },
-    {
-      key: 'keys',
-      labelKey: 'nav.keys',
-      path: '/keys',
-      icon: <KeyRound className={ICON_CLASS} />,
-      permission: 'manage_keys',
     },
     {
       key: 'profile',
@@ -254,7 +246,7 @@ function NavGroup({
 
 function UserMenu() {
   const { t } = useTranslation();
-  const { user, logout, permissions } = useAuth();
+  const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const avatarUrl = useMemo(
@@ -297,17 +289,6 @@ function UserMenu() {
           <User />
           {t('nav.profile')}
         </DropdownMenuItem>
-        {hasPermission(permissions, 'manage_keys') && (
-          <DropdownMenuItem
-            onClick={() => {
-              setOpen(false);
-              navigate('/keys');
-            }}
-          >
-            <KeyRound />
-            {t('nav.keys')}
-          </DropdownMenuItem>
-        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onClick={() => void handleLogout()}>
           <LogOut />

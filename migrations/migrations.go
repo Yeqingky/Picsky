@@ -15,7 +15,7 @@ import (
 )
 
 // schemaVersion 是当前迁移版本, 每次结构变更递增并追加一个迁移函数.
-const schemaVersion = 17
+const schemaVersion = 18
 
 // SchemaMigration 记录已应用的迁移版本.
 type SchemaMigration struct {
@@ -233,6 +233,21 @@ var steps = map[int]func(*gorm.DB) error{
 		// 策略级单文件上限 (字节): 0 表示沿用驱动上限.
 		return db.AutoMigrate(&model.StoragePolicy{})
 	},
+	18: func(db *gorm.DB) error {
+		// API 密钥功能下线: 删除密钥表并清除用户组上的遗留权限位.
+		if db.Migrator().HasTable("api_keys") {
+			if err := db.Migrator().DropTable("api_keys"); err != nil {
+				return err
+			}
+		}
+		if !db.Migrator().HasTable(&model.Group{}) {
+			return nil
+		}
+		const legacyManageKeys = 1 << 2
+		return db.Model(&model.Group{}).
+			Where("(permissions & ?) = ?", legacyManageKeys, legacyManageKeys).
+			Update("permissions", gorm.Expr("permissions - ?", legacyManageKeys)).Error
+	},
 }
 
 func normalizeUserEmails(db *gorm.DB) error {
@@ -352,7 +367,7 @@ func seed(db *gorm.DB) error {
 		Name:            "普通用户",
 		Description:     "常规用户",
 		IsDefault:       true,
-		Permissions:     model.PermUpload | model.PermDeleteOwn | model.PermManageKeys,
+		Permissions:     model.PermUpload | model.PermDeleteOwn,
 		UploadRateLimit: new(defaultUploadRateLimit),
 		Sort:            1,
 	}

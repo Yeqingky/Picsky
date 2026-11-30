@@ -163,23 +163,6 @@ func (s *server) json(method, path string, payload any, cookies []*http.Cookie) 
 	return s.raw(method, path, body, map[string]string{"Content-Type": "application/json"}, cookies)
 }
 
-// bearer 发送带 API 密钥的请求.
-func (s *server) bearer(method, path string, payload any, token string) *response {
-	s.t.Helper()
-	var body io.Reader
-	if payload != nil {
-		encoded, err := json.Marshal(payload)
-		if err != nil {
-			s.t.Fatalf("序列化请求失败: %v", err)
-		}
-		body = bytes.NewReader(encoded)
-	}
-	return s.raw(method, path, body, map[string]string{
-		"Content-Type":  "application/json",
-		"Authorization": "Bearer " + token,
-	}, nil)
-}
-
 // decode 解析响应 JSON.
 func (s *server) decode(result *response) map[string]any {
 	s.t.Helper()
@@ -847,7 +830,7 @@ func TestHealthAndAuthFlow(t *testing.T) {
 		t.Errorf("当前用户不正确: %v", profile)
 	}
 	permissions, ok := profile["permissions"].([]any)
-	if !ok || len(permissions) != 10 {
+	if !ok || len(permissions) != 9 {
 		t.Errorf("管理员应具备全部权限位: %v", profile["permissions"])
 	}
 	group, ok := profile["group"].(map[string]any)
@@ -1238,7 +1221,7 @@ func TestImageURLUsesCurrentWebDAVDefaultDomain(t *testing.T) {
 	}
 }
 
-func TestUploadImagesAndKeys(t *testing.T) {
+func TestUploadImages(t *testing.T) {
 	s := newServer(t)
 	cookie, policyID := s.bootstrap()
 
@@ -1358,67 +1341,6 @@ func TestUploadImagesAndKeys(t *testing.T) {
 	detail := s.raw(http.MethodGet, fmt.Sprintf("/api/v1/images/%d", id), nil, nil, []*http.Cookie{cookie})
 	if detail.Status != http.StatusOK {
 		t.Errorf("详情失败: %d %s", detail.Status, string(detail.Body))
-	}
-
-	created := s.json(http.MethodPost, "/api/v1/keys", map[string]any{
-		"name":   "CI",
-		"scopes": []string{"upload"},
-	}, []*http.Cookie{cookie})
-	if created.Status != http.StatusCreated {
-		t.Fatalf("创建密钥失败: %d %s", created.Status, string(created.Body))
-	}
-	keyPayload := s.decode(created)
-	secret, _ := keyPayload["secret"].(string)
-	if !strings.Contains(secret, ".") {
-		t.Fatalf("密钥应返回明文 secret 一次: %v", keyPayload)
-	}
-	keyID := int64(keyPayload["id"].(float64))
-
-	viaKey := s.upload("/api/v1/upload", "key-upload.png", pngContent(t, 4), nil, map[string]string{
-		"Authorization": "Bearer " + secret,
-	}, nil)
-	if viaKey.Status != http.StatusCreated {
-		t.Fatalf("使用 API 密钥上传失败: %d %s", viaKey.Status, string(viaKey.Body))
-	}
-	if s.decode(viaKey)["source"] == nil {
-		// 上传响应不含 source, 从记录中确认
-	}
-	var source string
-	if err := s.db.Model(&struct {
-		Source string
-	}{}).Table("images").Select("source").Order("id DESC").Limit(1).Scan(&source).Error; err != nil {
-		t.Fatalf("读取来源失败: %v", err)
-	}
-	if source != "api" {
-		t.Errorf("API 密钥上传的记录来源应为 api: %q", source)
-	}
-
-	// 普通用户不能签发超出自身权限的密钥.
-	_, scopedCookie := s.registerAndLogin("scoped", "scoped@example.com", "password123")
-	withinScope := s.json(http.MethodPost, "/api/v1/keys", map[string]any{
-		"name":   "ok",
-		"scopes": []string{"upload"},
-	}, []*http.Cookie{scopedCookie})
-	if withinScope.Status != http.StatusCreated {
-		t.Errorf("组内权限范围应可签发: %d %s", withinScope.Status, string(withinScope.Body))
-	}
-	overScoped := s.json(http.MethodPost, "/api/v1/keys", map[string]any{
-		"name":   "bad",
-		"scopes": []string{"manage_users"},
-	}, []*http.Cookie{scopedCookie})
-	if overScoped.Status == http.StatusCreated {
-		t.Error("密钥权限超出用户权限应被拒绝")
-	}
-
-	revoked := s.raw(http.MethodDelete, fmt.Sprintf("/api/v1/keys/%d", keyID), nil, nil, []*http.Cookie{cookie})
-	if revoked.Status != http.StatusNoContent {
-		t.Errorf("吊销密钥失败: %d %s", revoked.Status, string(revoked.Body))
-	}
-	afterRevoke := s.upload("/api/v1/upload", "x.png", pngContent(t, 5), nil, map[string]string{
-		"Authorization": "Bearer " + secret,
-	}, nil)
-	if afterRevoke.Status != http.StatusUnauthorized {
-		t.Errorf("已吊销密钥应返回 401, 实际 %d", afterRevoke.Status)
 	}
 
 	batch := s.json(http.MethodPost, "/api/v1/images/batch-delete", map[string]any{
@@ -2078,7 +2000,7 @@ func TestNativeUploadChecksPermissionBeforeReadingMultipartBody(t *testing.T) {
 	adminCookie, policyID := s.bootstrap()
 	group := s.json(http.MethodPost, "/api/v1/admin/groups", map[string]any{
 		"name":        "无上传权限组",
-		"permissions": []string{"manage_keys"},
+		"permissions": []string{"view_all"},
 	}, []*http.Cookie{adminCookie})
 	if group.Status != http.StatusCreated {
 		t.Fatalf("创建无上传权限组失败: %d %s", group.Status, string(group.Body))
@@ -2167,7 +2089,7 @@ func TestBase64UploadChecksPermissionBeforeReadingBody(t *testing.T) {
 	adminCookie, _ := s.bootstrap()
 	group := s.json(http.MethodPost, "/api/v1/admin/groups", map[string]any{
 		"name":        "无上传权限组",
-		"permissions": []string{"manage_keys"},
+		"permissions": []string{"view_all"},
 	}, []*http.Cookie{adminCookie})
 	if group.Status != http.StatusCreated {
 		t.Fatalf("创建无上传权限组失败: %d %s", group.Status, string(group.Body))

@@ -1,36 +1,5 @@
-/* API 密钥页与个人设置页文案 */
+/* 个人设置页文案 */
 export const account = {
-  keys: {
-    description: '密钥以 Authorization: Bearer <access_key>.<secret> 的方式调用接口',
-    create: '新建密钥',
-    name: '名称',
-    nameRequired: '请填写密钥名称',
-    accessKey: 'Access Key',
-    scopes: '权限范围',
-    scopesFollowUser: '跟随用户权限',
-    scopesHint: '不勾选任何权限位时, 密钥权限跟随账号当前权限; 仅可授予账号自身拥有的权限位',
-    expiresAt: '过期时间',
-    neverExpires: '永不过期',
-    neverExpiresHint: '留空表示永不过期',
-    lastUsedAt: '最近使用',
-    createdAt: '创建时间',
-    statusActive: '有效',
-    statusRevoked: '已吊销',
-    statusExpired: '已过期',
-    revoke: '吊销',
-    revokeSuccess: '密钥已吊销',
-    createTitle: '新建 API 密钥',
-    createSubmit: '创建',
-    creating: '创建中...',
-    created: '密钥已创建',
-    secretTitle: '请立即保存密钥',
-    secretWarning: 'secret 仅此一次返回, 关闭后无法再次查看, 请立即复制保存.',
-    fullKey: '完整密钥',
-    secretDone: '我已保存',
-    emptyTitle: '还没有 API 密钥',
-    emptyDescription: '创建一个密钥, 即可在脚本或第三方客户端中调用接口.',
-  },
-
   profile: {
     description: '账号信息, 密码, 两步验证与偏好',
     accountSection: '账号信息',

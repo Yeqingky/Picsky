@@ -61,7 +61,6 @@ type Principal struct {
 	User        *model.User  `json:"-"`
 	Group       *model.Group `json:"-"`
 	Permissions model.Permission
-	APIKeyID    *int64
 }
 
 // Has 判断主体是否具备权限位.
@@ -595,13 +594,13 @@ func (a *Auth) UpdateProfile(userID int64, nickname string) (*model.User, error)
 	return &user, nil
 }
 
-// PrincipalFor 加载用户, 用户组与有效权限; apiScopes 为 API 密钥的权限子集.
-func (a *Auth) PrincipalFor(userID int64, apiKeyID *int64, apiScopes *int64) (*Principal, error) {
+// PrincipalFor 加载用户, 用户组与有效权限.
+func (a *Auth) PrincipalFor(userID int64) (*Principal, error) {
 	var user model.User
 	if err := a.db.First(&user, userID).Error; err != nil {
 		return nil, apperr.ErrUnauthorized
 	}
-	return a.principalForUser(&user, apiKeyID, apiScopes)
+	return a.principalForUser(&user)
 }
 
 // SessionPrincipal 校验服务端会话版本并加载会话主体.
@@ -614,10 +613,10 @@ func (a *Auth) SessionPrincipal(token string) (*Principal, error) {
 	if err := a.db.First(&user, userID).Error; err != nil || user.SessionVersion != sessionVersion {
 		return nil, apperr.ErrUnauthorized
 	}
-	return a.principalForUser(&user, nil, nil)
+	return a.principalForUser(&user)
 }
 
-func (a *Auth) principalForUser(user *model.User, apiKeyID *int64, apiScopes *int64) (*Principal, error) {
+func (a *Auth) principalForUser(user *model.User) (*Principal, error) {
 	if user.Status == model.UserStatusBanned {
 		return nil, apperr.ErrForbidden.WithMessage("账号已封禁")
 	}
@@ -625,11 +624,7 @@ func (a *Auth) principalForUser(user *model.User, apiKeyID *int64, apiScopes *in
 	if err := a.db.First(&group, user.GroupID).Error; err != nil {
 		return nil, apperr.ErrInternal.WithMessage("用户组不存在")
 	}
-	permissions := group.Permissions
-	if apiScopes != nil {
-		permissions = permissions & model.Permission(*apiScopes)
-	}
-	return &Principal{User: user, Group: &group, Permissions: permissions, APIKeyID: apiKeyID}, nil
+	return &Principal{User: user, Group: &group, Permissions: group.Permissions}, nil
 }
 
 // UserByID 读取用户.

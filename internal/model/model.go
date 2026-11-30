@@ -165,20 +165,6 @@ type Image struct {
 	CreatedAt        time.Time `gorm:"not null;index:idx_images_user_kind_created,priority:3" json:"created_at"`
 }
 
-// APIKey 是 API 密钥; secret 只存散列.
-type APIKey struct {
-	ID         int64      `gorm:"primaryKey;autoIncrement" json:"id"`
-	UserID     int64      `gorm:"not null;index" json:"user_id"`
-	Name       string     `gorm:"size:64;not null" json:"name"`
-	AccessKey  string     `gorm:"size:32;not null;uniqueIndex" json:"access_key"`
-	SecretHash string     `gorm:"size:255;not null" json:"-"`
-	Scopes     *int64     `json:"scopes"`
-	LastUsedAt *time.Time `json:"last_used_at"`
-	ExpiresAt  *time.Time `json:"expires_at"`
-	RevokedAt  *time.Time `json:"revoked_at"`
-	CreatedAt  time.Time  `gorm:"not null" json:"created_at"`
-}
-
 // AuditLog 是审计日志; detail 为 JSON 摘要, 不写凭据.
 type AuditLog struct {
 	ID         int64     `gorm:"primaryKey;autoIncrement" json:"id"`
@@ -283,7 +269,6 @@ func AllModels() []any {
 		&PolicyURL{},
 		&User{},
 		&Image{},
-		&APIKey{},
 		&AuditLog{},
 		&Setting{},
 		&MaintenanceTask{},

@@ -41,7 +41,7 @@ func (s *Server) upload(c *gin.Context) {
 		Principal: principal,
 		PolicyID:  policyID,
 		Spooled:   result.Spooled,
-		Source:    s.sourceOf(principal),
+		Source:    model.SourceWeb,
 		ClientIP:  clientIP(c),
 		UserAgent: userAgent(c),
 		Permit:    permit,
@@ -75,7 +75,7 @@ func (s *Server) uploadBase64(c *gin.Context) {
 		Principal: principal,
 		PolicyID:  payload.PolicyID,
 		Spooled:   payload.Spooled,
-		Source:    s.sourceOf(principal),
+		Source:    model.SourceWeb,
 		ClientIP:  clientIP(c),
 		UserAgent: userAgent(c),
 		Permit:    permit,
@@ -85,12 +85,4 @@ func (s *Server) uploadBase64(c *gin.Context) {
 		return
 	}
 	c.JSON(upload.Status, s.toUploadDTO(upload))
-}
-
-// sourceOf 判断请求来源: API 密钥请求记为 api, 其余记为 web.
-func (s *Server) sourceOf(principal *service.Principal) string {
-	if principal != nil && principal.APIKeyID != nil {
-		return model.SourceAPI
-	}
-	return model.SourceWeb
 }

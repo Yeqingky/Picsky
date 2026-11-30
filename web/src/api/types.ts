@@ -279,28 +279,6 @@ export interface PolicyCatalog {
   items: PolicySummary[];
 }
 
-/* ------------------------------------------------------------ API 密钥 */
-
-export interface ApiKeyRecord {
-  id: number;
-  name: string;
-  access_key: string;
-  /** null 表示跟随用户权限 */
-  scopes: string[] | null;
-  expires_at: string | null;
-  last_used_at: string | null;
-  revoked_at: string | null;
-  created_at: string;
-}
-
-export type ApiKeyCreated = ApiKeyRecord & { secret: string };
-
-export interface ApiKeyCreateRequest {
-  name: string;
-  scopes?: string[];
-  expires_at?: string;
-}
-
 /* ------------------------------------------------------------------ 管理 */
 
 /** 账号状态: 0 正常, 1 未验证, 2 封禁 */
@@ -729,7 +707,6 @@ export interface AdminOIDCProviderWriteRequest {
 export const PERMISSION_NAMES = [
   'upload',
   'delete_own',
-  'manage_keys',
   'view_all',
   'delete_all',
   'manage_policies',

@@ -11,7 +11,6 @@ type Permission uint64
 const (
 	PermUpload         Permission = 1 << 0 // 上传图片
 	PermDeleteOwn      Permission = 1 << 1 // 删除自己的图片
-	PermManageKeys     Permission = 1 << 2 // 管理自己的 API 密钥
 	PermViewAll        Permission = 1 << 3 // 查看全部用户的图片记录
 	PermDeleteAll      Permission = 1 << 4 // 删除任意图片记录
 	PermManagePolicies Permission = 1 << 5 // 管理存储策略与分发域名
@@ -32,7 +31,6 @@ type PermissionDef struct {
 var PermissionDefs = []PermissionDef{
 	{PermUpload, "upload", "上传图片"},
 	{PermDeleteOwn, "delete_own", "删除自己的图片"},
-	{PermManageKeys, "manage_keys", "管理自己的 API 密钥"},
 	{PermViewAll, "view_all", "查看全部图片记录"},
 	{PermDeleteAll, "delete_all", "删除任意图片记录"},
 	{PermManagePolicies, "manage_policies", "管理存储策略"},

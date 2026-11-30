@@ -8,7 +8,6 @@ import type { PermissionName } from '../api/types';
 export const PERMISSION_BITS: Record<PermissionName, number> = {
   upload: 0,
   delete_own: 1,
-  manage_keys: 2,
   view_all: 3,
   delete_all: 4,
   manage_policies: 5,

@@ -113,7 +113,7 @@ func newFixture(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatalf("注册首个用户失败: %v", err)
 	}
-	principal, err := svc.Auth.PrincipalFor(user.ID, nil, nil)
+	principal, err := svc.Auth.PrincipalFor(user.ID)
 	if err != nil {
 		t.Fatalf("加载主体失败: %v", err)
 	}
@@ -180,7 +180,7 @@ func (f *fixture) register(username string) *service.Principal {
 	if err != nil {
 		f.t.Fatalf("注册用户失败: %v", err)
 	}
-	principal, err := f.svc.Auth.PrincipalFor(user.ID, nil, nil)
+	principal, err := f.svc.Auth.PrincipalFor(user.ID)
 	if err != nil {
 		f.t.Fatalf("加载主体失败: %v", err)
 	}
@@ -654,7 +654,7 @@ func TestQuotaEnforcement(t *testing.T) {
 	}, f.admin, "127.0.0.1", "test-agent"); err != nil {
 		t.Fatalf("设置配额失败: %v", err)
 	}
-	refreshed, err := f.svc.Auth.PrincipalFor(alice.User.ID, nil, nil)
+	refreshed, err := f.svc.Auth.PrincipalFor(alice.User.ID)
 	if err != nil {
 		t.Fatalf("刷新主体失败: %v", err)
 	}
@@ -673,7 +673,7 @@ func TestQuotaEnforcement(t *testing.T) {
 	}, f.admin, "127.0.0.1", "test-agent"); err != nil {
 		t.Fatalf("设置配额失败: %v", err)
 	}
-	refreshedSecond, err := f.svc.Auth.PrincipalFor(second.User.ID, nil, nil)
+	refreshedSecond, err := f.svc.Auth.PrincipalFor(second.User.ID)
 	if err != nil {
 		t.Fatalf("刷新主体失败: %v", err)
 	}
@@ -708,7 +708,7 @@ func TestFormatAndSizeValidation(t *testing.T) {
 	if err := f.svc.Settings.Update(map[string]string{"max_file_size_bytes": "2048"}); err != nil {
 		t.Fatalf("更新设置失败: %v", err)
 	}
-	refreshed, err := f.svc.Auth.PrincipalFor(f.admin.User.ID, nil, nil)
+	refreshed, err := f.svc.Auth.PrincipalFor(f.admin.User.ID)
 	if err != nil {
 		t.Fatalf("刷新主体失败: %v", err)
 	}
@@ -826,7 +826,7 @@ func TestPermissionDelegationIsBoundToActor(t *testing.T) {
 	f := newFixture(t)
 	managerGroup, err := f.svc.Groups.Create(service.GroupInput{
 		Name:        "受限管理组",
-		Permissions: []string{"upload", "delete_own", "manage_keys", "manage_users", "manage_groups", "manage_settings"},
+		Permissions: []string{"upload", "delete_own", "manage_users", "manage_groups", "manage_settings"},
 	}, f.admin, "127.0.0.1", "test-agent")
 	if err != nil {
 		t.Fatalf("创建受限管理组失败: %v", err)
@@ -840,15 +840,11 @@ func TestPermissionDelegationIsBoundToActor(t *testing.T) {
 	if err != nil {
 		t.Fatalf("创建受限管理用户失败: %v", err)
 	}
-	scopes := int64(model.PermUpload | model.PermDeleteOwn | model.PermManageKeys | model.PermManageUsers | model.PermManageGroups)
-	actor, err := f.svc.Auth.PrincipalFor(manager.ID, nil, &scopes)
+	actor, err := f.svc.Auth.PrincipalFor(manager.ID)
 	if err != nil {
 		t.Fatalf("加载受限管理主体失败: %v", err)
 	}
-	fullActor, err := f.svc.Auth.PrincipalFor(manager.ID, nil, nil)
-	if err != nil {
-		t.Fatalf("加载管理主体失败: %v", err)
-	}
+	fullActor := actor
 
 	var adminGroup model.Group
 	if err := f.database.Where("name = ?", "管理员").First(&adminGroup).Error; err != nil {
@@ -954,12 +950,6 @@ func TestPermissionDelegationIsBoundToActor(t *testing.T) {
 		Permissions: model.AllPermissions().Names(),
 	}, actor, "127.0.0.1", "test-agent")
 	rejectExcess(err, "更新用户组以增加越权权限")
-
-	_, err = f.svc.Groups.Create(service.GroupInput{
-		Name:        "超出 API 密钥范围",
-		Permissions: []string{"manage_settings"},
-	}, actor, "127.0.0.1", "test-agent")
-	rejectExcess(err, "委派 API 密钥未授权的权限")
 
 	delegatedGroup, err := f.svc.Groups.Create(service.GroupInput{
 		Name:        "可委派管理组",
@@ -1079,7 +1069,7 @@ func TestRateLimit(t *testing.T) {
 	}, f.admin, "127.0.0.1", "test-agent"); err != nil {
 		t.Fatalf("更新用户组失败: %v", err)
 	}
-	refreshed, err := f.svc.Auth.PrincipalFor(alice.User.ID, nil, nil)
+	refreshed, err := f.svc.Auth.PrincipalFor(alice.User.ID)
 	if err != nil {
 		t.Fatalf("刷新主体失败: %v", err)
 	}
@@ -1124,7 +1114,7 @@ func TestPolicyWhitelist(t *testing.T) {
 		t.Fatalf("启用策略失败: %v", err)
 	}
 
-	refreshed, err := f.svc.Auth.PrincipalFor(alice.User.ID, nil, nil)
+	refreshed, err := f.svc.Auth.PrincipalFor(alice.User.ID)
 	if err != nil {
 		t.Fatalf("刷新主体失败: %v", err)
 	}
@@ -2147,7 +2137,7 @@ func TestAccountStatusesEnforceReadOnlyGroupTransitions(t *testing.T) {
 	if unverified.Status != model.UserStatusUnverified || unverified.GroupID != readOnly.ID || unverified.RestoreGroupID == nil || *unverified.RestoreGroupID != groupID || unverified.EmailVerifiedAt != nil {
 		t.Fatalf("未验证账号应使用只读组并保留原组: %+v", unverified)
 	}
-	principal, err := f.svc.Auth.PrincipalFor(user.ID, nil, nil)
+	principal, err := f.svc.Auth.PrincipalFor(user.ID)
 	if err != nil {
 		t.Fatalf("未验证账号应可登录以完成邮箱验证: %v", err)
 	}
@@ -2182,7 +2172,7 @@ func TestAccountStatusesEnforceReadOnlyGroupTransitions(t *testing.T) {
 	if _, err := f.svc.Auth.SessionPrincipal(session); err == nil {
 		t.Fatal("封禁账号的既有会话必须失效")
 	}
-	if _, err := f.svc.Auth.PrincipalFor(user.ID, nil, nil); err == nil {
+	if _, err := f.svc.Auth.PrincipalFor(user.ID); err == nil {
 		t.Fatal("封禁账号不得获得 API 主体")
 	}
 
@@ -2295,44 +2285,6 @@ func TestAuthLoginTwoStepTotpChallenge(t *testing.T) {
 	}
 }
 
-func TestAPIKeyLifecycle(t *testing.T) {
-	f := newFixture(t)
-	scopes := model.PermUpload
-	key, secret, err := f.svc.Keys.Create(f.admin.User.ID, "CI", &scopes, nil)
-	if err != nil {
-		t.Fatalf("创建密钥失败: %v", err)
-	}
-	if !strings.HasPrefix(secret, "pk_") || !strings.Contains(secret, ".sk_") {
-		t.Fatalf("密钥格式不正确: %q", secret)
-	}
-
-	authenticated, err := f.svc.Keys.Authenticate(secret)
-	if err != nil {
-		t.Fatalf("密钥认证失败: %v", err)
-	}
-	if authenticated.ID != key.ID {
-		t.Error("认证返回的密钥不正确")
-	}
-	if _, err := f.svc.Keys.Authenticate("pk_deadbeef.sk_invalid"); err == nil {
-		t.Error("无效密钥应认证失败")
-	}
-
-	principal, err := f.svc.Auth.PrincipalFor(key.UserID, &key.ID, key.Scopes)
-	if err != nil {
-		t.Fatalf("加载主体失败: %v", err)
-	}
-	if principal.Has(model.PermManageUsers) {
-		t.Error("密钥 scopes 应限制权限范围")
-	}
-
-	if err := f.svc.Keys.Revoke(f.admin.User.ID, key.ID); err != nil {
-		t.Fatalf("吊销失败: %v", err)
-	}
-	if _, err := f.svc.Keys.Authenticate(secret); err == nil {
-		t.Error("已吊销密钥应认证失败")
-	}
-}
-
 func TestReferrerAllowlistNormalized(t *testing.T) {
 	f := newFixture(t)
 	raw := "*.Example.com\r\n. cdn.a.com \nExample.com\n\n"
@@ -2438,7 +2390,7 @@ func TestConcurrentQuotaEnforcement(t *testing.T) {
 	}, f.admin, "127.0.0.1", "test-agent"); err != nil {
 		t.Fatalf("设置配额失败: %v", err)
 	}
-	principal, err := f.svc.Auth.PrincipalFor(alice.User.ID, nil, nil)
+	principal, err := f.svc.Auth.PrincipalFor(alice.User.ID)
 	if err != nil {
 		t.Fatalf("刷新主体失败: %v", err)
 	}
@@ -2574,7 +2526,7 @@ func TestBatchDeleteRequiresPermission(t *testing.T) {
 	if err != nil {
 		t.Fatalf("创建用户失败: %v", err)
 	}
-	principal, err := f.svc.Auth.PrincipalFor(viewer.ID, nil, nil)
+	principal, err := f.svc.Auth.PrincipalFor(viewer.ID)
 	if err != nil {
 		t.Fatalf("加载主体失败: %v", err)
 	}
@@ -2611,7 +2563,7 @@ func TestDanglingDefaultPolicyFallsBack(t *testing.T) {
 		t.Fatalf("删除策略失败: %v", err)
 	}
 
-	refreshed, err := f.svc.Auth.PrincipalFor(alice.User.ID, nil, nil)
+	refreshed, err := f.svc.Auth.PrincipalFor(alice.User.ID)
 	if err != nil {
 		t.Fatalf("刷新主体失败: %v", err)
 	}

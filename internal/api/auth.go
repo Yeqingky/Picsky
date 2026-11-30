@@ -104,7 +104,7 @@ func (s *Server) login(c *gin.Context) {
 	}
 	s.setSessionCookie(c, token, int(service.SessionTTL.Seconds()))
 
-	principal, err := s.svc.Auth.PrincipalFor(user.ID, nil, nil)
+	principal, err := s.svc.Auth.PrincipalFor(user.ID)
 	if err != nil {
 		s.fail(c, err)
 		return
@@ -143,12 +143,10 @@ func (s *Server) register(c *gin.Context) {
 // logout 注销当前会话.
 func (s *Server) logout(c *gin.Context) {
 	principal := middleware.Principal(c)
-	if principal != nil && principal.APIKeyID == nil {
-		if err := s.svc.Auth.Logout(principal.User.ID, clientIP(c), userAgent(c)); err != nil {
-			s.setSessionCookie(c, "", -1)
-			s.fail(c, err)
-			return
-		}
+	if err := s.svc.Auth.Logout(principal.User.ID, clientIP(c), userAgent(c)); err != nil {
+		s.setSessionCookie(c, "", -1)
+		s.fail(c, err)
+		return
 	}
 	s.setSessionCookie(c, "", -1)
 	c.Status(http.StatusNoContent)
@@ -179,14 +177,12 @@ func (s *Server) changePassword(c *gin.Context) {
 		s.fail(c, err)
 		return
 	}
-	if principal.APIKeyID == nil {
-		token, err := s.svc.Auth.IssueSession(principal.User.ID)
-		if err != nil {
-			s.fail(c, err)
-			return
-		}
-		s.setSessionCookie(c, token, int(service.SessionTTL.Seconds()))
+	token, err := s.svc.Auth.IssueSession(principal.User.ID)
+	if err != nil {
+		s.fail(c, err)
+		return
 	}
+	s.setSessionCookie(c, token, int(service.SessionTTL.Seconds()))
 	c.Status(http.StatusNoContent)
 }
 
