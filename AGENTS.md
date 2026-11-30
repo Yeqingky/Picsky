@@ -161,6 +161,7 @@ Picsky/
 - 托盘与全局快捷键使用 MyGo `NewTray` 与 `GlobalShortcut`; 关闭窗口使用 MyGo 隐藏模式, 进程继续运行.
 - 自动监听剪贴板图片并上传, 成功后把直链写回剪贴板; 全局快捷键手动上传前必须本地校验是否为有效图片.
 - 托盘左键打开窗口, 右键菜单提供自动上传开关, 切换配置, 立即上传与退出; 关闭窗口只隐藏.
+- 快捷键通过点击按钮后直接按键录制, 不提供文本输入; 录制期间临时释放原全局快捷键, Esc 取消并恢复; 组合必须包含 Ctrl / Alt / Super 或使用 F1-F12.
 - 开机自启使用登录启动项, 不使用 Windows SCM 服务: 服务运行在独立会话, 无法访问用户剪贴板与托盘.
 - 配置文件位于 `%APPDATA%\com.yeqing.picsky.clipboard\settings.json`; API Key 仅保存在本机.
 - 变更客户端后至少执行 `cd desktop && gofmt -w *.go && go vet ./... && go test ./...`; 发布安装包使用 `go tool mygo build -platform windows/amd64`.

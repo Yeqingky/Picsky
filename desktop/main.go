@@ -44,6 +44,8 @@ type app struct {
 	worker        atomic.Pointer[Settings]
 	busy          atomic.Bool
 	registered    string
+	recording     bool
+	recordPrev    string
 	quitting      bool
 }
 
@@ -111,9 +113,8 @@ func (a *app) save() {
 		a.setStatusError(err.Error())
 	}
 	shortcutErr := a.applyShortcut()
-	a.status.ShortcutErr = ""
+	a.status.ShortcutErr = shortcutError(shortcutErr)
 	if shortcutErr != nil {
-		a.status.ShortcutErr = shortcutErr.Error()
 		a.message, a.messageOK = "配置已保存, 但快捷键不可用", false
 	} else {
 		a.message, a.messageOK = "配置已保存", true
@@ -147,6 +148,67 @@ func (a *app) applyShortcut() error {
 	}
 	a.registered = want
 	return nil
+}
+
+// beginRecording 临时释放当前全局快捷键, 让按键事件回到窗口.
+func (a *app) beginRecording() {
+	if a.recording {
+		return
+	}
+	a.recording = true
+	a.recordPrev = a.registered
+	if a.registered != "" {
+		mygo.GlobalShortcut.Unregister(a.registered)
+		a.registered = ""
+	}
+	a.status.ShortcutErr = ""
+	a.win.Invalidate()
+}
+
+// cancelRecording 放弃录制并恢复原快捷键.
+func (a *app) cancelRecording() {
+	a.recording = false
+	prev := a.recordPrev
+	a.recordPrev = ""
+	if prev != "" {
+		if err := mygo.GlobalShortcut.Register(prev, a.triggerUpload); err == nil {
+			a.registered = prev
+		} else {
+			a.status.ShortcutErr = shortcutError(err)
+		}
+	}
+	a.win.Invalidate()
+}
+
+// finishRecording 应用录制到的快捷键并立即保存.
+func (a *app) finishRecording(acc string) {
+	a.recording = false
+	prev := a.recordPrev
+	a.recordPrev = ""
+	a.settings.Shortcut = acc
+	if err := saveSettings(a.configPath, a.settings); err != nil {
+		a.message, a.messageOK = err.Error(), false
+		a.win.Invalidate()
+		return
+	}
+	settings := a.settings.clone()
+	a.worker.Store(&settings)
+	err := mygo.GlobalShortcut.Register(acc, a.triggerUpload)
+	if err != nil {
+		if prev != "" {
+			if retry := mygo.GlobalShortcut.Register(prev, a.triggerUpload); retry == nil {
+				a.registered = prev
+			}
+		}
+		a.status.ShortcutErr = shortcutError(err)
+		a.message, a.messageOK = "快捷键不可用, 请换一个组合", false
+		a.win.Invalidate()
+		return
+	}
+	a.registered = acc
+	a.status.ShortcutErr = ""
+	a.message, a.messageOK = "快捷键已更新: "+acc, true
+	a.win.Invalidate()
 }
 
 func (a *app) triggerUpload() {
@@ -335,7 +397,7 @@ func (a *app) start() {
 	})
 	a.setupTray()
 	if err := a.applyShortcut(); err != nil {
-		a.status.ShortcutErr = err.Error()
+		a.status.ShortcutErr = shortcutError(err)
 		a.win.Invalidate()
 	}
 	go a.watchClipboard()

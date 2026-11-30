@@ -61,7 +61,37 @@ func (a *app) view(c *ui.Context) {
 			ui.Text(c, "行为").FontSize(16).Bold()
 			ui.Checkbox(c, &a.settings.AutoUpload, "自动监听剪贴板并上传")
 			ui.Text(c, "上传快捷键").FontSize(12).TextColor(t.TextMuted)
-			ui.TextInput(c, &a.settings.Shortcut).Placeholder("F8 / Ctrl+Alt+V").FillWidth()
+			label := a.settings.Shortcut
+			if a.recording {
+				label = "请按下快捷键… (Esc 取消)"
+			}
+			record := ui.Button(c, label).FillWidth()
+			if a.recording {
+				record = record.Focus()
+			}
+			record = record.HandleInput(func(ev ui.InputEvent) bool {
+				if !a.recording || ev.Kind != ui.InputKeyDown {
+					return false
+				}
+				if ev.Key == ui.KeyEscape && ev.Mods == 0 {
+					a.cancelRecording()
+					return true
+				}
+				if ev.Key == ui.KeyUnknown {
+					return true
+				}
+				acc, ok := acceleratorFromEvent(ev)
+				if !ok {
+					a.message, a.messageOK = "快捷键需包含 Ctrl/Alt 或使用功能键", false
+					a.win.Invalidate()
+					return true
+				}
+				a.finishRecording(acc)
+				return true
+			})
+			if record.Clicked() && !a.recording {
+				a.beginRecording()
+			}
 			ui.Checkbox(c, &a.settings.Autostart, "登录 Windows 后自动启动")
 			ui.Row(c).Gap(8).Children(func() {
 				if ui.PrimaryButton(c, "保存配置").Clicked() {

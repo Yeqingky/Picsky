@@ -20,7 +20,8 @@
 ## 修复
 
 - 明确 Windows 客户端仅支持 Windows; 不支持 Linux 原生运行. Linux/WSL 可用 `go tool mygo build -platform windows/amd64` 交叉构建, 需要 NSIS 才能生成安装包.
-- 客户端保存配置时, 快捷键被其他程序占用不再阻止服务地址与 API Key 保存; 界面单独显示快捷键注册错误并提示更换组合.
+- 客户端快捷键改为按键录制, 不再要求手动输入; 录制期间临时释放原全局快捷键, Esc 取消并恢复.
+- 快捷键被其他程序占用时显示明确提示, 不再直接展示底层错误.
 - Windows 客户端程序名改为 `Picsky`, 由 MyGo 安装器以当前用户安装到 `%LOCALAPPDATA%\Programs\Picsky`.
 
 # v0.6.4
