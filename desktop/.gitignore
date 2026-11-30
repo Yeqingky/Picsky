@@ -1,2 +1,5 @@
-/target/
+/build/
+/.mygo/
+mygo_windows_*.syso
 *.exe
+/picsky-clipboard

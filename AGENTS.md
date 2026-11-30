@@ -56,7 +56,7 @@ Picsky/
 |-- migrations/     数据库迁移与默认设置
 |-- scripts/        构建脚本
 |-- web/            前端工程 (独立 npm 项目, React + TypeScript + Vite + Tailwind CSS v4 + shadcn/ui, 产物输出 build/)
-|-- desktop/        Windows 托盘客户端 (Rust + Iced 原生 UI)
+|-- desktop/        Windows 托盘客户端 (Go + MyGo 原生 UI)
 |   `-- src/
 |       |-- components/ui/  shadcn 基元 (CLI 生成, 已排除 Prettier)
 |       |-- components/     业务组件 (DataTable, DatePicker, TagsInput, States, gallery/, upload/ 等)
@@ -156,15 +156,15 @@ Picsky/
 
 ## Windows 客户端
 
-- 目录 `desktop/`, 仅支持 Windows; Rust + Iced 原生界面, 不使用 WebView/Tauri/网页前端.
+- 目录 `desktop/`, 仅支持 Windows; Go 1.27.4+ 与 MyGo v0.10.0 原生界面, 不使用 WebView/Tauri/网页前端.
 - 只使用用户提供的服务地址与 API Key 调用 OpenAPI (`/api/v1`), 请求头 `X-API-Key`; 不复用网页会话.
-- 托盘与全局快捷键使用 `tray-icon` 与 `global-hotkey`; 关闭窗口使用 Iced 隐藏模式, 进程继续运行.
+- 托盘与全局快捷键使用 MyGo `NewTray` 与 `GlobalShortcut`; 关闭窗口使用 MyGo 隐藏模式, 进程继续运行.
 - 自动监听剪贴板图片并上传, 成功后把直链写回剪贴板; 全局快捷键手动上传前必须本地校验是否为有效图片.
 - 托盘左键打开窗口, 右键菜单提供自动上传开关, 切换配置, 立即上传与退出; 关闭窗口只隐藏.
 - 开机自启使用登录启动项, 不使用 Windows SCM 服务: 服务运行在独立会话, 无法访问用户剪贴板与托盘.
 - 配置文件位于 `%APPDATA%\com.yeqing.picsky.clipboard\settings.json`; API Key 仅保存在本机.
-- 变更客户端后至少执行 `cd desktop && cargo fmt --all --check && cargo check --tests --target x86_64-pc-windows-gnu`.
-- 客户端仅支持 Windows; 不支持在 Linux 直接运行或构建 Linux 版本. Linux 可用 `x86_64-pc-windows-gnu` 目标交叉构建, 需要 mingw-w64 与 NSIS.
+- 变更客户端后至少执行 `cd desktop && gofmt -w *.go && go vet ./... && go test ./...`; 发布安装包使用 `go tool mygo build -platform windows/amd64`.
+- 客户端仅支持 Windows; 不支持在 Linux 直接运行. Linux/WSL 可交叉构建 Windows 版本, 不依赖 cgo; 生成安装包需要 NSIS.
 
 ## 构建与运行
 
@@ -204,21 +204,14 @@ docker compose up -d                 # 生产: 使用 ghcr.io/yeqingky/picsky:la
 docker compose -f docker-compose-dev.yml up -d --build   # 开发: 本地构建
 ```
 
-Windows 客户端 (仅 Windows, 需 Rust 1.90+ 与 Visual Studio C++ 构建工具):
+Windows 客户端 (Go 1.27.4+, MyGo v0.10.0; 安装包需要 NSIS):
 
 ```sh
 cd desktop
-cargo build --release
-makensis installer.nsi               # NSIS 安装包
+go tool mygo build -platform windows/amd64
 ```
 
-Linux 交叉构建 (需 mingw-w64 与 NSIS):
-
-```sh
-cd desktop
-cargo build --release --target x86_64-pc-windows-gnu
-makensis -DEXE_PATH=target/x86_64-pc-windows-gnu/release/Picsky.exe -DICON_PATH=icons/icon.ico installer.nsi
-```
+Linux/WSL 交叉构建使用同一命令, 不需要 cgo; 产物位于 `build/windows-amd64/`.
 
 生产编排使用 `ghcr.io/yeqingky/picsky:latest` 与 `postgres:18-alpine`, 宿主端口绑定 `127.0.0.1:5214:5214`, PostgreSQL 数据目录为 `./postgres_data`; 开发编排使用本地应用镜像与 `postgres:18-alpine`, 端口为 `5214:5214`, PostgreSQL 数据目录为 `./data/postgres`. 两者将应用数据挂载到 `./data`; `.env.example` 中 PostgreSQL 默认密码为 `picsky`, 实际部署前必须更换. 默认使用 PostgreSQL, 设置 `PICSKY_DB_DRIVER=sqlite` 与 `PICSKY_DB_DSN=/data/picsky.db` 可切回单文件 SQLite.
 

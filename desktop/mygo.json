@@ -1,0 +1,15 @@
+{
+  "name": "Picsky",
+  "slug": "picsky",
+  "identifier": "com.yeqing.picsky.clipboard",
+  "version": "0.1.0",
+  "copyright": "© 2026 YeqingKy",
+  "out": "build",
+  "windows": {
+    "displayName": "Picsky",
+    "installDirName": "Picsky"
+  },
+  "linux": {
+    "webview": false
+  }
+}

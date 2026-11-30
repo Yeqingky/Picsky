@@ -8,20 +8,20 @@
 ## 变更
 
 - 网页 API 迁移到固定的 `/api/internal` 前缀, 仅接受会话 Cookie 认证.
-- Windows 客户端使用 Rust + Iced 原生界面, 不使用 WebView/Tauri/网页前端; 托盘与全局快捷键改用原生 Rust 组件, 配置格式保持不变.
+- Windows 客户端使用 Go 1.27.4+ 与 MyGo v0.10.0 原生界面, 不使用 WebView/Tauri/网页前端; 使用 MyGo 的托盘, 全局快捷键, 剪贴板与登录自启能力, 配置格式保持不变, 常驻内存显著降低.
 
 ## 新增
 
 - 新增 OpenAPI: `GET /api/v1/drivers` 列出存储驱动, `POST /api/v1/upload` 上传图片; 使用 `X-API-Key` 请求头认证, 上传记录来源为 `api`.
 - 网页 API 新增 API 密钥管理 (`/api/internal/keys`) 与 WebUI API 密钥页; 密钥权限仅 "列出存储驱动" (固定) 与 "上传" (默认开启, 可关闭), 明文仅创建时返回一次; 迁移版本 19-20 新增 `api_keys` 表与权限范围列.
-- 新增 `desktop/` Picsky Windows 托盘客户端 (Rust + Iced 原生界面): 自动监听剪贴板图片并上传, 成功后将直链写回剪贴板; 支持可配置全局快捷键手动上传, 多配置切换, 自动上传开关与登录后自动启动; 使用服务地址与 API Key 调用 OpenAPI.
+- 新增 `desktop/` Picsky Windows 托盘客户端 (Go + MyGo 原生界面): 自动监听剪贴板图片并上传, 成功后将直链写回剪贴板; 支持可配置全局快捷键手动上传, 多配置切换, 自动上传开关与登录后自动启动; 使用服务地址与 API Key 调用 OpenAPI.
 - 新增 `desktop-build` GitHub Actions 手动工作流, 在 Windows 运行器构建并上传 NSIS 安装包.
 
 ## 修复
 
-- 明确 Windows 客户端仅支持 Windows; 不支持 Linux 原生构建, 可使用 `x86_64-pc-windows-gnu` 目标在 Linux 交叉构建. 构建脚本拒绝非 Windows 目标, 交叉检查使用 `cargo check --target x86_64-pc-windows-gnu`.
+- 明确 Windows 客户端仅支持 Windows; 不支持 Linux 原生运行. Linux/WSL 可用 `go tool mygo build -platform windows/amd64` 交叉构建, 需要 NSIS 才能生成安装包.
 - 客户端保存配置时, 快捷键被其他程序占用不再阻止服务地址与 API Key 保存; 界面单独显示快捷键注册错误并提示更换组合.
-- Windows 客户端程序名改为 `Picsky`, 以当前用户安装到 `%LOCALAPPDATA%\Picsky`.
+- Windows 客户端程序名改为 `Picsky`, 由 MyGo 安装器以当前用户安装到 `%LOCALAPPDATA%\Programs\Picsky`.
 
 # v0.6.4
 

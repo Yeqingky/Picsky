@@ -2,7 +2,7 @@
 
 Windows 原生桌面客户端: 监听剪贴板图片并上传到 Picsky OpenAPI, 成功后把直链写回剪贴板.
 
-仅支持 Windows, 使用 Rust + Iced 原生界面; 不使用 WebView/Tauri/网页前端.
+使用 Go 1.27.4+ 与 MyGo v0.10.0 原生 UI; 不使用 WebView, Tauri 或浏览器前端.
 
 ## 功能
 
@@ -29,39 +29,47 @@ Windows 原生桌面客户端: 监听剪贴板图片并上传到 Picsky OpenAPI,
 
 要求:
 
-- Windows 10/11
-- Rust 1.90+ (MSVC toolchain)
-- Visual Studio 2022 Build Tools, 勾选 "使用 C++ 的桌面开发" 与 Windows SDK
-- NSIS (仅生成安装包时需要)
-- Linux 交叉构建需要 mingw-w64 (`x86_64-w64-mingw32-gcc`) 与 NSIS
+- Go 1.27.4+
+- MyGo CLI 作为 Go 工具固定在 `go.mod` 中; 使用 `go tool mygo` 调用
+- 仅在 Windows 上运行; 在 Linux/WSL 可交叉构建 Windows 版本
+- 生成 Windows 安装包需要 NSIS
 
-Windows 上开发与打包 (PowerShell / CMD):
-
-```powershell
-cd desktop
-cargo run --release
-cargo build --release
-makensis installer.nsi
-```
-
-WSL/Linux 交叉构建 Windows 版本:
+开发运行:
 
 ```sh
 cd desktop
-cargo build --release --target x86_64-pc-windows-gnu
-makensis -DEXE_PATH=target/x86_64-pc-windows-gnu/release/Picsky.exe -DICON_PATH=icons/icon.ico installer.nsi
+go tool mygo dev
 ```
 
-Linux 原生构建 (不带 Windows 目标) 不受支持; 只做编译检查可执行 `cargo check --tests --target x86_64-pc-windows-gnu`.
+编译检查与测试:
 
-安装包产物: `desktop/Picsky-0.1.0-x64-setup.exe`; 按当前用户安装到 `%LOCALAPPDATA%\Picsky`.
+```sh
+cd desktop
+gofmt -w *.go
+go vet ./...
+go test ./...
+```
 
-也可以通过 GitHub Actions 手动触发 `desktop-build` 工作流, 下载 `picsky-windows` 构建产物.
+构建 Windows 版本与安装包:
+
+```sh
+cd desktop
+go tool mygo build -platform windows/amd64
+```
+
+产物:
+
+- `build/windows-amd64/Picsky.exe`
+- `build/windows-amd64/picsky-setup-0.1.0-amd64.exe`
+
+Linux/WSL 交叉构建同样使用上述命令, 不需要 cgo; 由 Go 直接生成 Windows 可执行文件, 由 NSIS 生成安装包. 运行 `go tool mygo build` 前确保 `makensis` 在 `PATH` 中.
+
+安装包按当前用户安装到 `%LOCALAPPDATA%\Programs\Picsky`.
 
 ## 配置与行为
 
-- 安装目录: `%LOCALAPPDATA%\Picsky`.
 - 配置文件: `%APPDATA%\com.yeqing.picsky.clipboard\settings.json`; API Key 以明文保存在本机用户目录.
+- 首次运行显示窗口; 之后启动隐藏到托盘.
 - 关闭窗口隐藏到托盘, 进程继续运行; 退出使用托盘菜单 "退出".
 - 自动上传开启时, 仅当剪贴板存在可解码的图片且内容哈希变化才上传, 避免重复上传同一内容.
 - 成功后将 URL 写入剪贴板, 后续剪贴板不再包含图片, 不会触发循环上传.
@@ -70,23 +78,17 @@ Linux 原生构建 (不带 Windows 目标) 不受支持; 只做编译检查可�
 
 ## 开机自启说明
 
-Windows 服务运行在独立会话中, 无法访问登录用户的剪贴板, 也不能显示托盘与窗口, 因此不使用 SCM 服务. 这里的 "自启动" 指登录 Windows 后自动启动托盘客户端, 使用当前用户注册表启动项, 可在设置中开关.
+Windows 服务运行在独立会话中, 无法访问登录用户的剪贴板, 也不能显示托盘与窗口, 因此不使用 SCM 服务. 这里的 "自启动" 指登录 Windows 后自动启动托盘客户端, 使用 `mygo.App.SetOpenAtLogin` 注册当前用户启动项, 可在设置中开关, 卸载时由安装器删除.
 
 ## 目录
 
 ```text
 desktop/
-|-- src/
-|   |-- main.rs       入口与单实例
-|   |-- app.rs        Iced 原生界面与状态
-|   |-- platform.rs   托盘菜单与全局快捷键
-|   |-- autostart.rs  登录自启
-|   |-- config.rs     配置读写
-|   |-- clipboard.rs  剪贴板轮询与上传调度
-|   |-- uploader.rs   OpenAPI 请求
-|   `-- status.rs     最近状态
-|-- icons/            应用与托盘图标
-|-- resources.rc      Windows 资源 (图标)
-|-- installer.nsi     NSIS 安装包脚本
-`-- Cargo.toml
+|-- main.go        入口, 单实例, 窗口/托盘/快捷键/上传调度
+|-- ui.go          MyGo 原生界面
+|-- config.go      配置读写
+|-- uploader.go    OpenAPI 请求
+|-- hash.go        剪贴板图片哈希
+|-- mygo.json      MyGo 应用配置
+`-- resources/     应用图标与托盘图标
 ```

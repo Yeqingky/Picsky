@@ -14,32 +14,35 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Set up Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
+      - name: Set up Go
+        uses: actions/setup-go@v5
         with:
-          workspaces: desktop
+          go-version-file: desktop/go.mod
+          cache-dependency-path: desktop/go.sum
 
-      - name: Build client
-        working-directory: desktop
-        run: cargo build --release
+      - name: Cache Go modules
+        uses: actions/cache@v4
+        with:
+          path: ~\AppData\Local\go-build
+          key: ${{ runner.os }}-go-build-${{ hashFiles('desktop/go.sum') }}
 
       - name: Install NSIS
         run: choco install nsis -y
 
-      - name: Package installer
-        working-directory: desktop
+      - name: Add NSIS to PATH
         shell: pwsh
         run: |
-          $makensis = Join-Path ${env:ProgramFiles(x86)} "NSIS\makensis.exe"
-          if (-not (Test-Path $makensis)) { throw "makensis not found: $makensis" }
-          & $makensis installer.nsi
+          $nsis = Join-Path ${env:ProgramFiles(x86)} "NSIS"
+          if (-not (Test-Path $nsis)) { throw "NSIS not found: $nsis" }
+          $nsis | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+
+      - name: Build client and installer
+        working-directory: desktop
+        run: go tool mygo build -platform windows/amd64
 
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
           name: picsky-windows
-          path: desktop/Picsky-0.1.0-x64-setup.exe
+          path: desktop/build/windows-amd64/picsky-setup-0.1.0-amd64.exe
           if-no-files-found: error
