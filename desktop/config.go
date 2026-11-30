@@ -98,7 +98,11 @@ func (s Settings) clone() Settings {
 	return clone
 }
 
+// configPath 返回配置文件路径; PICSKY_CLIENT_CONFIG 可覆盖, 便于开发与测试隔离.
 func configPath() string {
+	if override := strings.TrimSpace(os.Getenv("PICSKY_CLIENT_CONFIG")); override != "" {
+		return override
+	}
 	dir, err := os.UserConfigDir()
 	if err != nil || dir == "" {
 		home, _ := os.UserHomeDir()

@@ -1,7 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
+	"image"
+	"image/color"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -82,5 +86,46 @@ func TestFetchPoliciesExplainsMissingEndpoint(t *testing.T) {
 	_, err := fetchPolicies(Profile{BaseURL: server.URL, APIKey: "pk_test"})
 	if err == nil || !strings.Contains(err.Error(), "升级服务端") {
 		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestThumbnailPNGKeepsSmallImagesAndShrinksLargeOnes(t *testing.T) {
+	makePNG := func(w, h int) []byte {
+		src := image.NewNRGBA(image.Rect(0, 0, w, h))
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				src.Set(x, y, color.NRGBA{R: uint8(x % 256), G: uint8(y % 256), B: 128, A: 255})
+			}
+		}
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, src); err != nil {
+			t.Fatalf("encode: %v", err)
+		}
+		return buf.Bytes()
+	}
+
+	big := makePNG(2400, 1600)
+	thumb := thumbnailPNG(big, 128)
+	if len(thumb) == 0 {
+		t.Fatal("expected thumbnail")
+	}
+	cfg, err := png.DecodeConfig(bytes.NewReader(thumb))
+	if err != nil {
+		t.Fatalf("decode thumbnail: %v", err)
+	}
+	if cfg.Width != 128 || cfg.Height != 85 {
+		t.Errorf("thumbnail size = %dx%d", cfg.Width, cfg.Height)
+	}
+	if len(thumb) >= len(big) {
+		t.Errorf("thumbnail %d bytes not smaller than %d", len(thumb), len(big))
+	}
+
+	small := makePNG(32, 32)
+	cfg, err = png.DecodeConfig(bytes.NewReader(thumbnailPNG(small, 128)))
+	if err != nil {
+		t.Fatalf("decode small thumbnail: %v", err)
+	}
+	if cfg.Width != 32 || cfg.Height != 32 {
+		t.Errorf("small image resized to %dx%d", cfg.Width, cfg.Height)
 	}
 }

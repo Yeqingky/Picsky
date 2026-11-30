@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"log"
 	"os"
+	"runtime/debug"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -46,6 +47,7 @@ type app struct {
 	registered    string
 	recording     bool
 	recordPrev    string
+	clipCheck     chan struct{}
 	quitting      bool
 }
 
@@ -59,6 +61,7 @@ func newApp() *app {
 		policies:     map[int][]PolicyInfo{},
 		policiesBusy: map[int]bool{},
 		policiesErr:  map[int]string{},
+		clipCheck:    make(chan struct{}, 1),
 	}
 	a.syncProfileFields()
 	settings := a.settings.clone()
@@ -128,6 +131,7 @@ func (a *app) persist() {
 	settings := a.settings.clone()
 	a.worker.Store(&settings)
 	a.syncProfileFields()
+	a.armAutoUpload()
 }
 
 func (a *app) save() {
@@ -144,6 +148,7 @@ func (a *app) save() {
 	a.worker.Store(&settings)
 	a.syncProfileFields()
 	a.reloadPolicies(a.settings.ActiveProfile)
+	a.armAutoUpload()
 
 	if err := mygo.App.SetOpenAtLogin(a.settings.Autostart); err != nil {
 		a.setStatusError(err.Error())
@@ -295,7 +300,9 @@ func (a *app) startUpload(pngData []byte) bool {
 				a.messageOK = true
 			})
 			a.busy.Store(false)
-			a.notifySuccess(url, pngData)
+			// 通知只需要缩略图; 传入原图会让进程长期占用数 MB 到数十 MB.
+			a.notifySuccess(url, thumbnailPNG(pngData, 128))
+			releaseMemorySoon(len(pngData) > largeImageBytes)
 			return
 		}
 		a.win.Update(func() {
@@ -306,27 +313,67 @@ func (a *app) startUpload(pngData []byte) bool {
 			a.messageOK = false
 		})
 		a.busy.Store(false)
+		releaseMemorySoon(len(pngData) > largeImageBytes)
 	}()
 	return true
 }
 
+// largeImageBytes 是触发内存回收的剪贴板图片大小阈值.
+// 小图不会让堆明显增长, 频繁回收只会造成工作集抖动.
+const largeImageBytes = 1 << 20
+
+// releaseMemorySoon 在调用方不再持有图像缓冲后回收内存.
+// 直接在持有大缓冲的 goroutine 里调用 GC 无法回收这些缓冲.
+// 只有大图才会让堆明显增长, 小图不触发, 避免频繁回收与工作集抖动.
+func releaseMemorySoon(large bool) {
+	if !large {
+		return
+	}
+	go func() {
+		time.Sleep(2 * time.Second)
+		debug.FreeOSMemory()
+		trimWorkingSet()
+	}()
+}
+
+// requestAutoCheck 请求一次剪贴板检查; 连续变化会合并为一次.
+func (a *app) requestAutoCheck() {
+	if a.clipCheck == nil {
+		return
+	}
+	select {
+	case a.clipCheck <- struct{}{}:
+	default:
+	}
+}
+
+// armAutoUpload 在开启自动上传或启动时检查剪贴板当前内容.
+func (a *app) armAutoUpload() {
+	if a.settings.AutoUpload {
+		a.requestAutoCheck()
+	}
+}
+
+// watchClipboard 使用系统剪贴板变更通知, 只在内容变化时读取一次.
+// 轮询会反复解码剪贴板位图, 大截图常驻时会造成持续的内存抖动.
 func (a *app) watchClipboard() {
+	mygo.Clipboard.OnChanged(a.requestAutoCheck)
 	var lastHash [32]byte
-	autoWas := false
-	ticker := time.NewTicker(300 * time.Millisecond)
-	defer ticker.Stop()
-	for range ticker.C {
+	for range a.clipCheck {
+		// 合并同一批复制产生的多次变更通知.
+		time.Sleep(80 * time.Millisecond)
+	drain:
+		for {
+			select {
+			case <-a.clipCheck:
+			default:
+				break drain
+			}
+		}
 		settings := a.worker.Load()
-		if settings == nil {
-			continue
-		}
-		if !settings.AutoUpload {
-			autoWas = false
-			continue
-		}
-		if !autoWas {
+		if settings == nil || !settings.AutoUpload {
 			lastHash = [32]byte{}
-			autoWas = true
+			continue
 		}
 		pngData := mygo.Clipboard.ReadImage()
 		if len(pngData) == 0 {
@@ -554,6 +601,7 @@ func (a *app) start() {
 		a.win.Invalidate()
 	}
 	go a.watchClipboard()
+	a.armAutoUpload()
 }
 
 func main() {
