@@ -163,6 +163,7 @@ Picsky/
 - 开机自启使用登录启动项, 不使用 Windows SCM 服务: 服务运行在独立会话, 无法访问用户剪贴板与托盘.
 - 配置文件位于 `%APPDATA%\com.yeqing.picsky.clipboard\settings.json`; API Key 仅保存在本机.
 - 变更客户端后至少执行 `cd desktop/src-tauri && cargo fmt --all --check && cargo check --tests --target x86_64-pc-windows-gnu`.
+- 禁止在 WSL/Linux 执行 `cargo tauri build`: Tauri 会尝试构建 Linux 版本并触发 dbus/GTK 依赖错误; Windows 安装包只在 Windows 或 `desktop-build` 工作流构建.
 
 ## 构建与运行
 

@@ -34,20 +34,25 @@ Windows 桌面客户端: 监听剪贴板图片并上传到 Picsky OpenAPI, 成�
 - Node 不需要 (界面为静态 HTML)
 - Tauri 2 的 Windows 构建依赖 (WebView2, Microsoft C++ Build Tools)
 
+`cargo tauri build` 必须在 Windows 上运行. WSL/Linux 执行时 Tauri 会尝试构建 Linux 版本并报 `libdbus-sys` / GTK / WebKit 依赖错误; 这不是客户端依赖缺失. 在 WSL/Linux 只能做 Windows 目标编译检查:
+
 ```sh
 cd desktop/src-tauri
-cargo install tauri-cli --version "^2"
-cargo tauri dev
+cargo check --tests --target x86_64-pc-windows-gnu
 ```
 
-打包 NSIS 安装包:
+Windows 上开发与打包 (PowerShell / CMD):
 
-```sh
-cd desktop/src-tauri
+```powershell
+cd desktop\src-tauri
+cargo install tauri-cli --version "^2"
+cargo tauri dev
 cargo tauri build
 ```
 
 产物位于 `desktop/src-tauri/target/release/bundle/nsis/`.
+
+也可以通过 GitHub Actions 手动触发 `desktop-build` 工作流, 下载 `picsky-clipboard-windows` 构建产物, 无需本地 Windows 构建环境.
 
 ## 配置与行为
 
