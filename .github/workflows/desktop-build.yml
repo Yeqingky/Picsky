@@ -31,7 +31,11 @@ jobs:
 
       - name: Package installer
         working-directory: desktop
-        run: makensis installer.nsi
+        shell: pwsh
+        run: |
+          $makensis = Join-Path ${env:ProgramFiles(x86)} "NSIS\makensis.exe"
+          if (-not (Test-Path $makensis)) { throw "makensis not found: $makensis" }
+          & $makensis installer.nsi
 
       - name: Upload installer
         uses: actions/upload-artifact@v4
