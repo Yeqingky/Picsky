@@ -13,6 +13,7 @@
 
 - 新增 OpenAPI: `GET /api/v1/drivers` 列出存储驱动, `POST /api/v1/upload` 上传图片; 使用 `X-API-Key` 请求头认证, 上传记录来源为 `api`.
 - 网页 API 新增 API 密钥管理 (`/api/internal/keys`) 与 WebUI API 密钥页; 密钥权限仅 "列出存储驱动" (固定) 与 "上传" (默认开启, 可关闭), 明文仅创建时返回一次; 迁移版本 19-20 新增 `api_keys` 表与权限范围列.
+- 新增 `desktop/` Windows 托盘客户端 (Tauri 2 + Rust): 自动监听剪贴板图片并上传, 成功后将直链写回剪贴板; 支持可配置全局快捷键手动上传, 多配置切换, 自动上传开关与登录后自动启动; 使用服务地址与 API Key 调用 OpenAPI.
 
 # v0.6.4
 
