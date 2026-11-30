@@ -8,6 +8,7 @@ pub struct Status {
     pub busy: bool,
     pub last_url: Option<String>,
     pub last_error: Option<String>,
+    pub shortcut_error: Option<String>,
     pub last_upload_at: Option<u64>,
 }
 

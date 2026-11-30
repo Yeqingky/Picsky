@@ -19,6 +19,7 @@
 ## 修复
 
 - 明确 Windows 客户端仅在 Windows 构建; WSL/Linux 执行 `cargo tauri build` 会误构建 Linux 版本并报 dbus/GTK 依赖错误, 现在构建脚本直接拒绝非 Windows 目标, 交叉检查改用 `cargo check --target x86_64-pc-windows-gnu`.
+- 客户端保存配置时, 快捷键被其他程序占用不再阻止服务地址与 API Key 保存; 界面单独显示快捷键注册错误并提示更换组合.
 
 # v0.6.4
 

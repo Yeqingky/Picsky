@@ -25,6 +25,8 @@
     copyUrl: $("copy-url"),
     lastError: $("last-error"),
     lastErrorValue: $("last-error-value"),
+    shortcutError: $("shortcut-error"),
+    shortcutErrorValue: $("shortcut-error-value"),
     uploadNow: $("upload-now"),
     loadDrivers: $("load-drivers"),
     drivers: $("drivers"),
@@ -112,6 +114,8 @@
     elements.lastUrlValue.textContent = status.last_url ?? "";
     elements.lastError.hidden = !status.last_error;
     elements.lastErrorValue.textContent = status.last_error ?? "";
+    elements.shortcutError.hidden = !status.shortcut_error;
+    elements.shortcutErrorValue.textContent = status.shortcut_error ?? "";
   }
 
   function collectSettings() {
@@ -151,7 +155,10 @@
       renderSettings();
       renderStatus(saved.status);
       markClean();
-      showMessage("配置已保存", "success");
+      showMessage(
+        saved.status.shortcut_error ? "配置已保存，但快捷键不可用" : "配置已保存",
+        saved.status.shortcut_error ? "error" : "success",
+      );
       elements.drivers.className = "badges muted";
       elements.drivers.textContent = "读取当前配置的驱动清单。";
     } catch (error) {

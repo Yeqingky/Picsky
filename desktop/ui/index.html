@@ -60,12 +60,16 @@
           <label>
             上传快捷键
             <input id="shortcut" type="text" autocomplete="off" placeholder="F8" />
-            <small>手动上传剪贴板图片；先校验是否为有效图片。</small>
+            <small>手动上传剪贴板图片；先校验是否为有效图片。若被占用请换一个组合，例如 Ctrl+Alt+V。</small>
           </label>
           <label class="check-row align-end">
             <input id="autostart" type="checkbox" />
             <span>登录 Windows 后自动启动（托盘常驻）</span>
           </label>
+        </div>
+        <div class="notice error" id="shortcut-error" hidden>
+          <span class="label">快捷键</span>
+          <span id="shortcut-error-value"></span>
         </div>
       </section>
 

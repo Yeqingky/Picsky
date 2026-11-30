@@ -68,19 +68,33 @@ fn save_settings(
         .map(|current| current.shortcut.clone())
         .unwrap_or_else(|_| "F8".into());
 
-    app.global_shortcut()
-        .unregister_all()
-        .map_err(|err| format!("注销旧快捷键失败: {err}"))?;
-    if let Err(err) = app.global_shortcut().register(new_shortcut) {
-        if let Ok(old) = old_shortcut.parse::<Shortcut>() {
-            let _ = app.global_shortcut().register(old);
+    let mut shortcut_error = None;
+    if !app.global_shortcut().is_registered(new_shortcut) {
+        match app.global_shortcut().register(new_shortcut) {
+            Ok(()) => {
+                if let Ok(old) = old_shortcut.parse::<Shortcut>() {
+                    if old != new_shortcut && app.global_shortcut().is_registered(old) {
+                        if let Err(err) = app.global_shortcut().unregister(old) {
+                            shortcut_error = Some(format!("旧快捷键注销失败: {err}"));
+                        }
+                    }
+                }
+            }
+            Err(err) => {
+                shortcut_error = Some(format!(
+                    "快捷键 {} 注册失败, 可能已被其他程序占用; 请换一个快捷键: {err}",
+                    settings.shortcut
+                ));
+            }
         }
-        return Err(format!("注册快捷键失败: {err}"));
     }
 
     config::save(&state.config_path, &settings)?;
     if let Ok(mut current) = state.settings.write() {
         *current = settings.clone();
+    }
+    if let Ok(mut status) = state.status.lock() {
+        status.shortcut_error = shortcut_error;
     }
     tray::save_autostart(&app, settings.autostart);
     tray::refresh_menu(&app)?;
@@ -169,7 +183,7 @@ pub fn run() {
 
             if let Err(err) = register_initial_shortcut(app.handle(), &shortcut) {
                 if let Ok(mut status) = app.state::<AppState>().status.lock() {
-                    status.fail(err);
+                    status.shortcut_error = Some(err);
                 }
             }
             tray::save_autostart(app.handle(), autostart);
