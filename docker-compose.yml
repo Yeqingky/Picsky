@@ -30,7 +30,6 @@ services:
       PICSKY_DB_DRIVER: ${PICSKY_DB_DRIVER:-postgres}
       PICSKY_DB_DSN: ${PICSKY_DB_DSN:-host=postgres port=5432 user=${POSTGRES_USER:-picsky} password=${POSTGRES_PASSWORD:?请在 .env 中设置 POSTGRES_PASSWORD} dbname=${POSTGRES_DB:-picsky} sslmode=disable}
       PICSKY_LISTEN: ${PICSKY_LISTEN:-0.0.0.0:5214}
-      PICSKY_API_PREFIX: ${PICSKY_API_PREFIX:-/api/v1}
       PICSKY_TEMP_DIR: ${PICSKY_TEMP_DIR:-/data/tmp}
       PICSKY_UPLOAD_MEMORY_LIMIT: ${PICSKY_UPLOAD_MEMORY_LIMIT:-8388608}
       PICSKY_LOG_LEVEL: ${PICSKY_LOG_LEVEL:-info}
@@ -40,7 +39,7 @@ services:
       # mkdir -p ./data
       # chown 1000:1000 ./data && chmod 750 ./data
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5214/api/v1/health"]
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5214/api/internal/health"]
       interval: 30s
       timeout: 5s
       start_period: 10s

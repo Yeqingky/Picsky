@@ -71,7 +71,7 @@ const SILENT_401_PATHS = [
 ];
 
 export const api: AxiosInstance = axios.create({
-  baseURL: '/api/v1',
+  baseURL: '/api/internal',
   withCredentials: true,
   timeout: 120_000,
   headers: { Accept: 'application/json' },

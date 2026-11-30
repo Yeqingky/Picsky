@@ -370,7 +370,7 @@ export default function ProfilePage() {
                         if (row.binding) {
                           void handleUnbind(row.id, row.name);
                         } else {
-                          window.location.assign(`/api/v1/auth/oidc/${row.id}/bind`);
+                          window.location.assign(`/api/internal/auth/oidc/${row.id}/bind`);
                         }
                       }}
                     >

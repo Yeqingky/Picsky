@@ -96,7 +96,8 @@ func run() error {
 		"version", config.Version,
 		"listen", cfg.Listen,
 		"db_driver", cfg.DBDriver,
-		"api_prefix", cfg.APIPrefix,
+		"web_api_prefix", config.WebAPIPrefix,
+		"openapi_prefix", config.OpenAPIPrefix,
 		"storage_drivers", strings.Join(types, ","),
 		"web_assets", web.Available(),
 	)

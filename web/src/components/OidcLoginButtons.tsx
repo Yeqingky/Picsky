@@ -17,7 +17,7 @@ export function OidcLoginButtons() {
     const redirect = searchParams.get('redirect');
     const safeRedirect =
       redirect && redirect.startsWith('/') && !redirect.startsWith('//') ? redirect : null;
-    const start = `/api/v1/auth/oidc/${providerId}/start`;
+    const start = `/api/internal/auth/oidc/${providerId}/start`;
     window.location.assign(
       safeRedirect ? `${start}?redirect=${encodeURIComponent(safeRedirect)}` : start,
     );

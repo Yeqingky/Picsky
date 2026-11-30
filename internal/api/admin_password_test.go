@@ -16,7 +16,7 @@ func TestAdminPasswordResetRevokesExistingSessions(t *testing.T) {
 		t.Fatalf("读取默认用户组失败: %v", err)
 	}
 
-	created := s.json(http.MethodPost, "/api/v1/admin/users", map[string]any{
+	created := s.json(http.MethodPost, "/api/internal/admin/users", map[string]any{
 		"username": "resetuser",
 		"email":    "reset-user@example.com",
 		"password": "password123",
@@ -27,7 +27,7 @@ func TestAdminPasswordResetRevokesExistingSessions(t *testing.T) {
 	}
 	userID := int64(s.decode(created)["id"].(float64))
 
-	login := s.json(http.MethodPost, "/api/v1/auth/login", map[string]any{
+	login := s.json(http.MethodPost, "/api/internal/auth/login", map[string]any{
 		"identifier": "reset-user@example.com",
 		"password":   "password123",
 	}, nil)
@@ -36,19 +36,19 @@ func TestAdminPasswordResetRevokesExistingSessions(t *testing.T) {
 	}
 	oldCookie := s.sessionCookie(login)
 
-	updated := s.json(http.MethodPatch, fmt.Sprintf("/api/v1/admin/users/%d", userID), map[string]any{
+	updated := s.json(http.MethodPatch, fmt.Sprintf("/api/internal/admin/users/%d", userID), map[string]any{
 		"password": "newpassword123",
 	}, []*http.Cookie{adminCookie})
 	if updated.Status != http.StatusOK {
 		t.Fatalf("管理员重置密码失败: %d %s", updated.Status, string(updated.Body))
 	}
 
-	oldSession := s.raw(http.MethodGet, "/api/v1/auth/me", nil, nil, []*http.Cookie{oldCookie})
+	oldSession := s.raw(http.MethodGet, "/api/internal/auth/me", nil, nil, []*http.Cookie{oldCookie})
 	if oldSession.Status != http.StatusUnauthorized {
 		t.Errorf("重置密码后旧会话应失效, 实际 %d %s", oldSession.Status, string(oldSession.Body))
 	}
 
-	newLogin := s.json(http.MethodPost, "/api/v1/auth/login", map[string]any{
+	newLogin := s.json(http.MethodPost, "/api/internal/auth/login", map[string]any{
 		"identifier": "reset-user@example.com",
 		"password":   "newpassword123",
 	}, nil)

@@ -1,5 +1,5 @@
 /**
- * Picsky REST API 类型定义 (/api/v1).
+ * Picsky REST API 类型定义 (/api/internal).
  * 事实来源: docs/api.md, docs/permissions.md, docs/database.md, docs/storage-policy.md.
  */
 

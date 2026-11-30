@@ -11,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/yeqingky/Picsky/internal/apperr"
+	"github.com/yeqingky/Picsky/internal/config"
 	"github.com/yeqingky/Picsky/internal/middleware"
 	"github.com/yeqingky/Picsky/internal/service"
 )
@@ -32,7 +33,7 @@ func (s *Server) oidcCallbackURI(providerID int64) string {
 	if siteURL == "" {
 		return ""
 	}
-	return siteURL + s.cfg.APIPrefix + "/auth/oidc/" + strconv.FormatInt(providerID, 10) + "/callback"
+	return siteURL + config.WebAPIPrefix + "/auth/oidc/" + strconv.FormatInt(providerID, 10) + "/callback"
 }
 
 // oidcStart 发起第三方登录: 302 跳转到提供方授权页.

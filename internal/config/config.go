@@ -14,13 +14,18 @@ import (
 // Version 为构建版本, 可通过 -ldflags "-X ...config.Version=x.y.z" 覆盖.
 var Version = "0.1.0"
 
+// WebAPIPrefix 是网页 API 的固定前缀, 仅接受会话 Cookie.
+const WebAPIPrefix = "/api/internal"
+
+// OpenAPIPrefix 是 OpenAPI 的固定前缀, 仅接受 API Key.
+const OpenAPIPrefix = "/api/v1"
+
 // Config 是进程级配置, 全部来自环境变量; 站点级设置存数据库.
 type Config struct {
 	SecretKey         []byte
 	DBDriver          string
 	DBDSN             string
 	Listen            string
-	APIPrefix         string
 	TempDir           string
 	UploadMemoryLimit int64
 	LogLevel          string
@@ -29,12 +34,11 @@ type Config struct {
 // Load 读取环境变量并校验.
 func Load() (*Config, error) {
 	cfg := &Config{
-		DBDriver:  env("PICSKY_DB_DRIVER", "sqlite"),
-		DBDSN:     env("PICSKY_DB_DSN", "data/picsky.db"),
-		Listen:    env("PICSKY_LISTEN", "127.0.0.1:5214"),
-		APIPrefix: env("PICSKY_API_PREFIX", "/api/v1"),
-		TempDir:   env("PICSKY_TEMP_DIR", ""),
-		LogLevel:  env("PICSKY_LOG_LEVEL", "info"),
+		DBDriver: env("PICSKY_DB_DRIVER", "sqlite"),
+		DBDSN:    env("PICSKY_DB_DSN", "data/picsky.db"),
+		Listen:   env("PICSKY_LISTEN", "127.0.0.1:5214"),
+		TempDir:  env("PICSKY_TEMP_DIR", ""),
+		LogLevel: env("PICSKY_LOG_LEVEL", "info"),
 	}
 
 	memLimit, err := envInt64("PICSKY_UPLOAD_MEMORY_LIMIT", 8*1024*1024)
@@ -60,11 +64,6 @@ func Load() (*Config, error) {
 	case "sqlite", "postgres":
 	default:
 		return nil, fmt.Errorf("不支持的 PICSKY_DB_DRIVER: %s (仅 sqlite / postgres)", cfg.DBDriver)
-	}
-
-	cfg.APIPrefix, err = normalizePrefix(cfg.APIPrefix)
-	if err != nil {
-		return nil, fmt.Errorf("PICSKY_API_PREFIX 非法: %w", err)
 	}
 
 	switch cfg.LogLevel {
@@ -140,25 +139,6 @@ func parsePostgresDSN(dsn string) (host, port, dbname string) {
 		}
 	}
 	return host, port, dbname
-}
-
-// normalizePrefix 规范化路径前缀: 去除首尾空白与尾部斜杠, 空串非法.
-func normalizePrefix(v string) (string, error) {
-	v = strings.TrimSpace(v)
-	v = strings.TrimSuffix(v, "/")
-	if v == "" {
-		return "", errors.New("不能为空")
-	}
-	if !strings.HasPrefix(v, "/") {
-		return "", errors.New("必须以 / 开头")
-	}
-	if strings.Contains(v, "//") {
-		return "", errors.New("不能包含连续斜杠")
-	}
-	if strings.ContainsAny(v, " \t?#") {
-		return "", errors.New("不能包含空白或 ? # 字符")
-	}
-	return v, nil
 }
 
 func env(key, def string) string {

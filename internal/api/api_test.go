@@ -58,7 +58,6 @@ func newServer(t *testing.T) *server {
 		DBDriver:          "sqlite",
 		DBDSN:             filepath.Join(dir, "api.db"),
 		Listen:            "127.0.0.1:0",
-		APIPrefix:         "/api/v1",
 		TempDir:           filepath.Join(dir, "tmp"),
 		UploadMemoryLimit: 1 << 20,
 		LogLevel:          "error",
@@ -363,7 +362,7 @@ func (s *server) bootstrap() (*http.Cookie, int64) {
 	s.t.Helper()
 	_, cookie := s.registerAndLogin("admin", "admin@example.com", "password123")
 
-	created := s.json(http.MethodPost, "/api/v1/admin/policies", map[string]any{
+	created := s.json(http.MethodPost, "/api/internal/admin/policies", map[string]any{
 		"name":            "主存储",
 		"type":            "webdav",
 		"enabled":         true,
@@ -384,7 +383,7 @@ func (s *server) bootstrap() (*http.Cookie, int64) {
 
 func (s *server) registerAndLogin(username, email, password string) (*response, *http.Cookie) {
 	s.t.Helper()
-	registered := s.json(http.MethodPost, "/api/v1/auth/register", map[string]any{
+	registered := s.json(http.MethodPost, "/api/internal/auth/register", map[string]any{
 		"username": username,
 		"email":    email,
 		"password": password,
@@ -392,7 +391,7 @@ func (s *server) registerAndLogin(username, email, password string) (*response, 
 	if registered.Status != http.StatusAccepted {
 		s.t.Fatalf("注册请求失败: %d %s", registered.Status, string(registered.Body))
 	}
-	login := s.json(http.MethodPost, "/api/v1/auth/login", map[string]any{
+	login := s.json(http.MethodPost, "/api/internal/auth/login", map[string]any{
 		"identifier": email,
 		"password":   password,
 	}, nil)
@@ -411,7 +410,7 @@ func TestRegistrationResponsesDoNotRevealDuplicateAccounts(t *testing.T) {
 	}
 	var first *response
 	for index, payload := range payloads {
-		result := s.json(http.MethodPost, "/api/v1/auth/register", payload, nil)
+		result := s.json(http.MethodPost, "/api/internal/auth/register", payload, nil)
 		if result.Status != http.StatusAccepted {
 			t.Fatalf("注册请求 %d 应返回通用 202, 实际 %d %s", index, result.Status, string(result.Body))
 		}
@@ -427,7 +426,7 @@ func TestRegistrationResponsesDoNotRevealDuplicateAccounts(t *testing.T) {
 		}
 	}
 
-	login := s.json(http.MethodPost, "/api/v1/auth/login", map[string]any{
+	login := s.json(http.MethodPost, "/api/internal/auth/login", map[string]any{
 		"identifier": "ENUM@EXAMPLE.COM",
 		"password":   "password123",
 	}, nil)
@@ -472,7 +471,7 @@ func TestUnverifiedRegistrationUsesReadOnlyGroupUntilEmailVerification(t *testin
 	if err != nil {
 		t.Fatalf("编码注册请求失败: %v", err)
 	}
-	request, err := http.NewRequest(http.MethodPost, s.http.URL+"/api/v1/auth/register", bytes.NewReader(payload))
+	request, err := http.NewRequest(http.MethodPost, s.http.URL+"/api/internal/auth/register", bytes.NewReader(payload))
 	if err != nil {
 		t.Fatalf("构造注册请求失败: %v", err)
 	}
@@ -546,7 +545,7 @@ func TestUnverifiedRegistrationUsesReadOnlyGroupUntilEmailVerification(t *testin
 		t.Fatalf("未验证用户应进入只读组, 实际组 ID %d", registeredUser.GroupID)
 	}
 
-	login := s.json(http.MethodPost, "/api/v1/auth/login", map[string]any{
+	login := s.json(http.MethodPost, "/api/internal/auth/login", map[string]any{
 		"identifier": "pending@example.com",
 		"password":   "password123",
 	}, nil)
@@ -554,18 +553,18 @@ func TestUnverifiedRegistrationUsesReadOnlyGroupUntilEmailVerification(t *testin
 		t.Fatalf("未验证用户应可登录以完成验证: %d %s", login.Status, string(login.Body))
 	}
 	cookie := s.sessionCookie(login)
-	me := s.raw(http.MethodGet, "/api/v1/auth/me", nil, nil, []*http.Cookie{cookie})
+	me := s.raw(http.MethodGet, "/api/internal/auth/me", nil, nil, []*http.Cookie{cookie})
 	if me.Status != http.StatusOK || s.decode(me)["group"].(map[string]any)["name"] != "只读" {
 		t.Fatalf("未验证用户应使用只读组: %d %s", me.Status, string(me.Body))
 	}
-	upload := s.upload("/api/v1/upload", "pending.png", pngContent(t, 101), map[string]string{
+	upload := s.upload("/api/internal/upload", "pending.png", pngContent(t, 101), map[string]string{
 		"policy_id": fmt.Sprint(policyID),
 	}, map[string]string{}, []*http.Cookie{cookie})
 	if upload.Status != http.StatusForbidden {
 		t.Fatalf("未验证用户上传应被拒绝: %d %s", upload.Status, string(upload.Body))
 	}
 
-	verified := s.json(http.MethodPost, "/api/v1/auth/verify-email", map[string]string{"token": token}, nil)
+	verified := s.json(http.MethodPost, "/api/internal/auth/verify-email", map[string]string{"token": token}, nil)
 	if verified.Status != http.StatusNoContent {
 		t.Fatalf("邮箱验证失败: %d %s", verified.Status, string(verified.Body))
 	}
@@ -587,7 +586,7 @@ func TestResendVerificationRateLimitAPI(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("配置邮箱验证与 SMTP 失败: %v", err)
 	}
-	registration := s.json(http.MethodPost, "/api/v1/auth/register", map[string]string{
+	registration := s.json(http.MethodPost, "/api/internal/auth/register", map[string]string{
 		"username": "resendUser",
 		"email":    "resend@example.com",
 		"password": "password123",
@@ -595,7 +594,7 @@ func TestResendVerificationRateLimitAPI(t *testing.T) {
 	if registration.Status != http.StatusAccepted {
 		t.Fatalf("注册未验证账号失败: %d %s", registration.Status, string(registration.Body))
 	}
-	login := s.json(http.MethodPost, "/api/v1/auth/login", map[string]string{
+	login := s.json(http.MethodPost, "/api/internal/auth/login", map[string]string{
 		"identifier": "resend@example.com",
 		"password":   "password123",
 	}, nil)
@@ -604,12 +603,12 @@ func TestResendVerificationRateLimitAPI(t *testing.T) {
 	}
 	cookie := s.sessionCookie(login)
 	for attempt := range 3 {
-		resend := s.json(http.MethodPost, "/api/v1/auth/resend-verification", nil, []*http.Cookie{cookie})
+		resend := s.json(http.MethodPost, "/api/internal/auth/resend-verification", nil, []*http.Cookie{cookie})
 		if resend.Status != http.StatusAccepted {
 			t.Fatalf("第 %d 次重发失败: %d %s", attempt+1, resend.Status, string(resend.Body))
 		}
 	}
-	limited := s.json(http.MethodPost, "/api/v1/auth/resend-verification", nil, []*http.Cookie{cookie})
+	limited := s.json(http.MethodPost, "/api/internal/auth/resend-verification", nil, []*http.Cookie{cookie})
 	if limited.Status != http.StatusTooManyRequests {
 		t.Fatalf("第 4 次重发应返回 429, 实际 %d %s", limited.Status, string(limited.Body))
 	}
@@ -618,14 +617,14 @@ func TestResendVerificationRateLimitAPI(t *testing.T) {
 func TestClientIPSourceDiscoveryAndLoginRateLimit(t *testing.T) {
 	s := newServer(t)
 
-	unauthorized := s.raw(http.MethodGet, "/api/v1/admin/settings/client-ip-sources", nil, nil, nil)
+	unauthorized := s.raw(http.MethodGet, "/api/internal/admin/settings/client-ip-sources", nil, nil, nil)
 	if unauthorized.Status != http.StatusUnauthorized {
 		t.Fatalf("IP 来源探测接口必须认证, 实际状态码 %d", unauthorized.Status)
 	}
 
 	_, cookie := s.registerAndLogin("admin", "admin@example.com", "password123")
 
-	sourcesResponse := s.raw(http.MethodGet, "/api/v1/admin/settings/client-ip-sources", nil, map[string]string{
+	sourcesResponse := s.raw(http.MethodGet, "/api/internal/admin/settings/client-ip-sources", nil, map[string]string{
 		"X-Forwarded-For": "203.0.113.10, 10.0.0.1",
 		"X-Real-IP":       "198.51.100.10",
 	}, []*http.Cookie{cookie})
@@ -649,7 +648,7 @@ func TestClientIPSourceDiscoveryAndLoginRateLimit(t *testing.T) {
 		t.Fatalf("探测接口未返回预期来源: %#v", found)
 	}
 
-	invalidSetting := s.json(http.MethodPatch, "/api/v1/admin/settings", map[string]string{
+	invalidSetting := s.json(http.MethodPatch, "/api/internal/admin/settings", map[string]string{
 		"client_ip_source": "HTTP_X-FORWARDED-FOR",
 	}, []*http.Cookie{cookie})
 	if invalidSetting.Status != http.StatusBadRequest {
@@ -669,12 +668,12 @@ func TestClientIPSourceDiscoveryAndLoginRateLimit(t *testing.T) {
 	}
 
 	for attempt := range service.LoginFailureLimit {
-		response := s.raw(http.MethodPost, "/api/v1/auth/login", bytes.NewReader(loginBody), loginHeaders(fmt.Sprintf("203.0.113.%d", attempt+1), ""), nil)
+		response := s.raw(http.MethodPost, "/api/internal/auth/login", bytes.NewReader(loginBody), loginHeaders(fmt.Sprintf("203.0.113.%d", attempt+1), ""), nil)
 		if response.Status != http.StatusUnauthorized {
 			t.Fatalf("默认 socket 来源下第 %d 次失败登录应为 401, 实际 %d", attempt+1, response.Status)
 		}
 	}
-	limited := s.raw(http.MethodPost, "/api/v1/auth/login", bytes.NewReader(loginBody), loginHeaders("203.0.113.99", ""), nil)
+	limited := s.raw(http.MethodPost, "/api/internal/auth/login", bytes.NewReader(loginBody), loginHeaders("203.0.113.99", ""), nil)
 	if limited.Status != http.StatusTooManyRequests {
 		t.Fatalf("伪造不同 X-Forwarded-For 不应绕过来源限流, 实际状态码 %d", limited.Status)
 	}
@@ -689,7 +688,7 @@ func TestClientIPSourceDiscoveryAndLoginRateLimit(t *testing.T) {
 		t.Fatalf("默认审计 IP 应使用 socket 来源, 得到 %q", firstFailure.IP)
 	}
 
-	updated := s.json(http.MethodPatch, "/api/v1/admin/settings", map[string]string{
+	updated := s.json(http.MethodPatch, "/api/internal/admin/settings", map[string]string{
 		"client_ip_source": "HTTP_X_REAL_IP",
 	}, []*http.Cookie{cookie})
 	if updated.Status != http.StatusOK {
@@ -697,12 +696,12 @@ func TestClientIPSourceDiscoveryAndLoginRateLimit(t *testing.T) {
 	}
 
 	for attempt := range service.LoginFailureLimit {
-		response := s.raw(http.MethodPost, "/api/v1/auth/login", bytes.NewReader(loginBody), loginHeaders(fmt.Sprintf("203.0.113.%d", attempt+1), "198.51.100.20"), nil)
+		response := s.raw(http.MethodPost, "/api/internal/auth/login", bytes.NewReader(loginBody), loginHeaders(fmt.Sprintf("203.0.113.%d", attempt+1), "198.51.100.20"), nil)
 		if response.Status != http.StatusUnauthorized {
 			t.Fatalf("选择 X-Real-IP 后第 %d 次失败登录应为 401, 实际 %d", attempt+1, response.Status)
 		}
 	}
-	limited = s.raw(http.MethodPost, "/api/v1/auth/login", bytes.NewReader(loginBody), loginHeaders("203.0.113.99", "198.51.100.20"), nil)
+	limited = s.raw(http.MethodPost, "/api/internal/auth/login", bytes.NewReader(loginBody), loginHeaders("203.0.113.99", "198.51.100.20"), nil)
 	if limited.Status != http.StatusTooManyRequests {
 		t.Fatalf("未选中的 X-Forwarded-For 不应绕过限流, 实际状态码 %d", limited.Status)
 	}
@@ -723,7 +722,7 @@ func TestSessionCookieSecureUsesForwardedProto(t *testing.T) {
 	if siteURL := s.svc.Settings.String("site_url"); siteURL != "" {
 		t.Fatalf("测试要求 site_url 默认为空, 得到 %q", siteURL)
 	}
-	register := s.json(http.MethodPost, "/api/v1/auth/register", map[string]string{
+	register := s.json(http.MethodPost, "/api/internal/auth/register", map[string]string{
 		"username": "proxycookie",
 		"email":    "proxycookie@example.com",
 		"password": "password123",
@@ -733,7 +732,7 @@ func TestSessionCookieSecureUsesForwardedProto(t *testing.T) {
 	}
 
 	loginRequest := func(headers map[string]string) *response {
-		return s.raw(http.MethodPost, "/api/v1/auth/login", strings.NewReader(`{"identifier":"proxycookie@example.com","password":"password123"}`), headers, nil)
+		return s.raw(http.MethodPost, "/api/internal/auth/login", strings.NewReader(`{"identifier":"proxycookie@example.com","password":"password123"}`), headers, nil)
 	}
 	setCookieHasSecure := func(result *response) bool {
 		for _, value := range result.Header.Values("Set-Cookie") {
@@ -770,7 +769,7 @@ func TestSessionCookieSecureUsesForwardedProto(t *testing.T) {
 func TestHealthAndAuthFlow(t *testing.T) {
 	s := newServer(t)
 
-	health := s.raw(http.MethodGet, "/api/v1/health", nil, nil, nil)
+	health := s.raw(http.MethodGet, "/api/internal/health", nil, nil, nil)
 	if health.Status != http.StatusOK {
 		t.Fatalf("health 状态码 %d", health.Status)
 	}
@@ -779,12 +778,12 @@ func TestHealthAndAuthFlow(t *testing.T) {
 		t.Errorf("health 响应不正确: %v", payload)
 	}
 
-	captcha := s.raw(http.MethodGet, "/api/v1/auth/captcha", nil, nil, nil)
+	captcha := s.raw(http.MethodGet, "/api/internal/auth/captcha", nil, nil, nil)
 	if captcha.Status != http.StatusOK || s.decode(captcha)["provider"] != "none" {
 		t.Errorf("人机验证公开配置不正确: %s", string(captcha.Body))
 	}
 
-	site := s.raw(http.MethodGet, "/api/v1/site", nil, nil, nil)
+	site := s.raw(http.MethodGet, "/api/internal/site", nil, nil, nil)
 	if site.Status != http.StatusOK || s.decode(site)["password_reset_enabled"] != false {
 		t.Errorf("未配置 SMTP 时找回密码应不可用: %s", string(site.Body))
 	}
@@ -794,7 +793,7 @@ func TestHealthAndAuthFlow(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("配置 SMTP 失败: %v", err)
 	}
-	site = s.raw(http.MethodGet, "/api/v1/site", nil, nil, nil)
+	site = s.raw(http.MethodGet, "/api/internal/site", nil, nil, nil)
 	if site.Status != http.StatusOK || s.decode(site)["password_reset_enabled"] != true {
 		t.Errorf("配置 SMTP 后找回密码应可用: %s", string(site.Body))
 	}
@@ -803,7 +802,7 @@ func TestHealthAndAuthFlow(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("配置邮箱域名白名单失败: %v", err)
 	}
-	site = s.raw(http.MethodGet, "/api/v1/site", nil, nil, nil)
+	site = s.raw(http.MethodGet, "/api/internal/site", nil, nil, nil)
 	domains, ok := s.decode(site)["registration_email_domains"].([]any)
 	if !ok || len(domains) != 2 || domains[0] != "Example.com" || domains[1] != "corp.test" {
 		t.Errorf("站点公开信息应返回去空去重的邮箱域名白名单: %s", string(site.Body))
@@ -814,14 +813,14 @@ func TestHealthAndAuthFlow(t *testing.T) {
 		t.Fatalf("重置邮箱域名白名单失败: %v", err)
 	}
 
-	unauthorized := s.raw(http.MethodGet, "/api/v1/images", nil, nil, nil)
+	unauthorized := s.raw(http.MethodGet, "/api/internal/images", nil, nil, nil)
 	if unauthorized.Status != http.StatusUnauthorized {
 		t.Errorf("未认证访问图片列表应返回 401, 实际 %d", unauthorized.Status)
 	}
 
 	cookie, _ := s.bootstrap()
 
-	me := s.raw(http.MethodGet, "/api/v1/auth/me", nil, nil, []*http.Cookie{cookie})
+	me := s.raw(http.MethodGet, "/api/internal/auth/me", nil, nil, []*http.Cookie{cookie})
 	if me.Status != http.StatusOK {
 		t.Fatalf("读取当前用户失败: %d %s", me.Status, string(me.Body))
 	}
@@ -838,7 +837,7 @@ func TestHealthAndAuthFlow(t *testing.T) {
 		t.Errorf("首个注册账号应进入管理员组: %v", profile["group"])
 	}
 
-	login := s.json(http.MethodPost, "/api/v1/auth/login", map[string]any{
+	login := s.json(http.MethodPost, "/api/internal/auth/login", map[string]any{
 		"identifier": "ADMIN@EXAMPLE.COM",
 		"password":   "password123",
 	}, nil)
@@ -847,21 +846,21 @@ func TestHealthAndAuthFlow(t *testing.T) {
 	}
 	loginCookie := s.sessionCookie(login)
 
-	badLogin := s.json(http.MethodPost, "/api/v1/auth/login", map[string]any{
+	badLogin := s.json(http.MethodPost, "/api/internal/auth/login", map[string]any{
 		"identifier": "admin@example.com",
 		"password":   "wrong-password",
 	}, nil)
 	if badLogin.Status != http.StatusUnauthorized {
 		t.Errorf("错误密码应返回 401, 实际 %d", badLogin.Status)
 	}
-	usernameLogin := s.json(http.MethodPost, "/api/v1/auth/login", map[string]any{
+	usernameLogin := s.json(http.MethodPost, "/api/internal/auth/login", map[string]any{
 		"identifier": "admin",
 		"password":   "password123",
 	}, nil)
 	if usernameLogin.Status != http.StatusUnauthorized || s.decode(usernameLogin)["message"] != s.decode(badLogin)["message"] {
 		t.Errorf("用户名登录应被拒绝, 并与错误密码使用相同响应: %d %s", usernameLogin.Status, string(usernameLogin.Body))
 	}
-	legacyUsernameFieldLogin := s.json(http.MethodPost, "/api/v1/auth/login", map[string]any{
+	legacyUsernameFieldLogin := s.json(http.MethodPost, "/api/internal/auth/login", map[string]any{
 		"username": "admin",
 		"password": "password123",
 	}, nil)
@@ -869,14 +868,14 @@ func TestHealthAndAuthFlow(t *testing.T) {
 		t.Error("旧 username 请求字段不得用于登录")
 	}
 
-	changed := s.json(http.MethodPatch, "/api/v1/auth/password", map[string]any{
+	changed := s.json(http.MethodPatch, "/api/internal/auth/password", map[string]any{
 		"old_password": "password123",
 		"new_password": "password456",
 	}, []*http.Cookie{loginCookie})
 	if changed.Status != http.StatusNoContent {
 		t.Errorf("修改密码失败: %d %s", changed.Status, string(changed.Body))
 	}
-	relogin := s.json(http.MethodPost, "/api/v1/auth/login", map[string]any{
+	relogin := s.json(http.MethodPost, "/api/internal/auth/login", map[string]any{
 		"identifier": "admin@example.com",
 		"password":   "password456",
 	}, nil)
@@ -885,15 +884,15 @@ func TestHealthAndAuthFlow(t *testing.T) {
 	}
 
 	changedCookie := s.sessionCookie(changed)
-	if stale := s.raw(http.MethodGet, "/api/v1/auth/me", nil, nil, []*http.Cookie{loginCookie}); stale.Status != http.StatusUnauthorized {
+	if stale := s.raw(http.MethodGet, "/api/internal/auth/me", nil, nil, []*http.Cookie{loginCookie}); stale.Status != http.StatusUnauthorized {
 		t.Errorf("改密后旧会话应失效, 实际 %d %s", stale.Status, string(stale.Body))
 	}
-	if current := s.raw(http.MethodGet, "/api/v1/auth/me", nil, nil, []*http.Cookie{changedCookie}); current.Status != http.StatusOK {
+	if current := s.raw(http.MethodGet, "/api/internal/auth/me", nil, nil, []*http.Cookie{changedCookie}); current.Status != http.StatusOK {
 		t.Fatalf("改密响应应续发当前会话, 实际 %d %s", current.Status, string(current.Body))
 	}
 
 	logoutCookie := s.sessionCookie(relogin)
-	logout := s.raw(http.MethodPost, "/api/v1/auth/logout", nil, nil, []*http.Cookie{logoutCookie})
+	logout := s.raw(http.MethodPost, "/api/internal/auth/logout", nil, nil, []*http.Cookie{logoutCookie})
 	if logout.Status != http.StatusNoContent {
 		t.Errorf("登出失败: %d", logout.Status)
 	}
@@ -908,7 +907,7 @@ func TestHealthAndAuthFlow(t *testing.T) {
 		t.Errorf("登出响应应清除浏览器 cookie: %v", logout.Header.Values("Set-Cookie"))
 	}
 	for _, cookie := range []*http.Cookie{changedCookie, logoutCookie} {
-		if revoked := s.raw(http.MethodGet, "/api/v1/auth/me", nil, nil, []*http.Cookie{cookie}); revoked.Status != http.StatusUnauthorized {
+		if revoked := s.raw(http.MethodGet, "/api/internal/auth/me", nil, nil, []*http.Cookie{cookie}); revoked.Status != http.StatusUnauthorized {
 			t.Errorf("登出后旧会话应失效, 实际 %d %s", revoked.Status, string(revoked.Body))
 		}
 	}
@@ -940,7 +939,7 @@ func TestPasswordResetDisablesTotp(t *testing.T) {
 	if err := s.svc.Auth.TOTPEnable(userID, secret, code, "old-password123", "127.0.0.1", "test"); err != nil {
 		t.Fatalf("启用 TOTP 失败: %v", err)
 	}
-	beforeResetLogin := s.json(http.MethodPost, "/api/v1/auth/login", map[string]any{
+	beforeResetLogin := s.json(http.MethodPost, "/api/internal/auth/login", map[string]any{
 		"identifier": "reset@example.com",
 		"password":   "old-password123",
 	}, nil)
@@ -952,13 +951,13 @@ func TestPasswordResetDisablesTotp(t *testing.T) {
 		t.Fatalf("重置前登录应返回 TOTP 挑战: %s", string(beforeResetLogin.Body))
 	}
 
-	request := s.json(http.MethodPost, "/api/v1/auth/password/reset/request", map[string]any{
+	request := s.json(http.MethodPost, "/api/internal/auth/password/reset/request", map[string]any{
 		"email": "RESET@EXAMPLE.COM",
 	}, nil)
 	if request.Status != http.StatusNoContent {
 		t.Fatalf("请求找回邮件失败: %d %s", request.Status, string(request.Body))
 	}
-	unknownEmail := s.json(http.MethodPost, "/api/v1/auth/password/reset/request", map[string]any{
+	unknownEmail := s.json(http.MethodPost, "/api/internal/auth/password/reset/request", map[string]any{
 		"email": "missing@example.com",
 	}, nil)
 	if unknownEmail.Status != http.StatusNoContent {
@@ -981,7 +980,7 @@ func TestPasswordResetDisablesTotp(t *testing.T) {
 		t.Fatal("邮件中的重置令牌为空")
 	}
 
-	reset := s.json(http.MethodPost, "/api/v1/auth/password/reset", map[string]any{
+	reset := s.json(http.MethodPost, "/api/internal/auth/password/reset", map[string]any{
 		"token":    token,
 		"password": "new-password456",
 	}, nil)
@@ -995,22 +994,22 @@ func TestPasswordResetDisablesTotp(t *testing.T) {
 	if resetUser.TOTPSecret != "" || resetUser.TOTPLastCounter != 0 {
 		t.Fatalf("密码重置应清除 TOTP 秘钥和已消费计数器: %+v", resetUser)
 	}
-	if stale := s.raw(http.MethodGet, "/api/v1/auth/me", nil, nil, []*http.Cookie{registeredCookie}); stale.Status != http.StatusUnauthorized {
+	if stale := s.raw(http.MethodGet, "/api/internal/auth/me", nil, nil, []*http.Cookie{registeredCookie}); stale.Status != http.StatusUnauthorized {
 		t.Errorf("密码重置后旧会话应失效, 实际 %d %s", stale.Status, string(stale.Body))
 	}
-	if replay := s.json(http.MethodPost, "/api/v1/auth/password/reset", map[string]any{
+	if replay := s.json(http.MethodPost, "/api/internal/auth/password/reset", map[string]any{
 		"token":    token,
 		"password": "replayed-password789",
 	}, nil); replay.Status != http.StatusBadRequest {
 		t.Errorf("重置令牌重放应被拒绝, 实际 %d %s", replay.Status, string(replay.Body))
 	}
-	if oldPassword := s.json(http.MethodPost, "/api/v1/auth/login", map[string]any{
+	if oldPassword := s.json(http.MethodPost, "/api/internal/auth/login", map[string]any{
 		"identifier": "reset@example.com",
 		"password":   "old-password123",
 	}, nil); oldPassword.Status != http.StatusUnauthorized {
 		t.Errorf("重置后旧密码应失效, 实际 %d %s", oldPassword.Status, string(oldPassword.Body))
 	}
-	newPassword := s.json(http.MethodPost, "/api/v1/auth/login", map[string]any{
+	newPassword := s.json(http.MethodPost, "/api/internal/auth/login", map[string]any{
 		"identifier": "reset@example.com",
 		"password":   "new-password456",
 	}, nil)
@@ -1022,7 +1021,7 @@ func TestLoginTwoStepTotpAPI(t *testing.T) {
 	s := newServer(t)
 	_, cookie := s.registerAndLogin("twostep", "two-step@example.com", "password123")
 
-	setup := s.json(http.MethodPost, "/api/v1/auth/totp/setup", nil, []*http.Cookie{cookie})
+	setup := s.json(http.MethodPost, "/api/internal/auth/totp/setup", nil, []*http.Cookie{cookie})
 	if setup.Status != http.StatusOK {
 		t.Fatalf("生成 TOTP 秘钥失败: %d %s", setup.Status, string(setup.Body))
 	}
@@ -1034,7 +1033,7 @@ func TestLoginTwoStepTotpAPI(t *testing.T) {
 	if err != nil {
 		t.Fatalf("生成 TOTP 验证码失败: %v", err)
 	}
-	wrongPassword := s.json(http.MethodPost, "/api/v1/auth/totp/enable", map[string]any{
+	wrongPassword := s.json(http.MethodPost, "/api/internal/auth/totp/enable", map[string]any{
 		"secret":   secret,
 		"code":     code,
 		"password": "wrong-password",
@@ -1042,7 +1041,7 @@ func TestLoginTwoStepTotpAPI(t *testing.T) {
 	if wrongPassword.Status != http.StatusUnauthorized {
 		t.Fatalf("错误的当前密码应拒绝启用 TOTP, 实际 %d %s", wrongPassword.Status, string(wrongPassword.Body))
 	}
-	enabled := s.json(http.MethodPost, "/api/v1/auth/totp/enable", map[string]any{
+	enabled := s.json(http.MethodPost, "/api/internal/auth/totp/enable", map[string]any{
 		"secret":   secret,
 		"code":     code,
 		"password": "password123",
@@ -1051,7 +1050,7 @@ func TestLoginTwoStepTotpAPI(t *testing.T) {
 		t.Fatalf("启用 TOTP 失败: %d %s", enabled.Status, string(enabled.Body))
 	}
 
-	first := s.json(http.MethodPost, "/api/v1/auth/login", map[string]any{
+	first := s.json(http.MethodPost, "/api/internal/auth/login", map[string]any{
 		"identifier": "two-step@example.com",
 		"password":   "password123",
 	}, nil)
@@ -1071,7 +1070,7 @@ func TestLoginTwoStepTotpAPI(t *testing.T) {
 	if err != nil {
 		t.Fatalf("重新生成 TOTP 验证码失败: %v", err)
 	}
-	second := s.json(http.MethodPost, "/api/v1/auth/login", map[string]any{
+	second := s.json(http.MethodPost, "/api/internal/auth/login", map[string]any{
 		"login_challenge": challenge,
 		"totp":            code,
 	}, nil)
@@ -1080,7 +1079,7 @@ func TestLoginTwoStepTotpAPI(t *testing.T) {
 	}
 	s.sessionCookie(second)
 
-	replayLogin := s.json(http.MethodPost, "/api/v1/auth/login", map[string]any{
+	replayLogin := s.json(http.MethodPost, "/api/internal/auth/login", map[string]any{
 		"identifier": "two-step@example.com",
 		"password":   "password123",
 	}, nil)
@@ -1092,7 +1091,7 @@ func TestLoginTwoStepTotpAPI(t *testing.T) {
 	if !ok || replayChallenge == "" {
 		t.Fatalf("重放检查缺少登录挑战: %s", string(replayLogin.Body))
 	}
-	replay := s.json(http.MethodPost, "/api/v1/auth/login", map[string]any{
+	replay := s.json(http.MethodPost, "/api/internal/auth/login", map[string]any{
 		"login_challenge": replayChallenge,
 		"totp":            code,
 	}, nil)
@@ -1105,7 +1104,7 @@ func TestImageURLUsesOneImgDefaultDomain(t *testing.T) {
 	s := newServer(t)
 	cookie, _ := s.bootstrap()
 
-	created := s.json(http.MethodPost, "/api/v1/admin/policies", map[string]any{
+	created := s.json(http.MethodPost, "/api/internal/admin/policies", map[string]any{
 		"name":            "初春图床",
 		"type":            "oneimg",
 		"enabled":         true,
@@ -1151,7 +1150,7 @@ func TestImageURLUsesOneImgDefaultDomain(t *testing.T) {
 		t.Fatalf("写入图片记录失败: %v", err)
 	}
 
-	detail := s.json(http.MethodGet, fmt.Sprintf("/api/v1/images/%d", record.ID), nil, []*http.Cookie{cookie})
+	detail := s.json(http.MethodGet, fmt.Sprintf("/api/internal/images/%d", record.ID), nil, []*http.Cookie{cookie})
 	if detail.Status != http.StatusOK {
 		t.Fatalf("读取图片详情失败: %d %s", detail.Status, string(detail.Body))
 	}
@@ -1169,7 +1168,7 @@ func TestImageURLUsesCurrentWebDAVDefaultDomain(t *testing.T) {
 	s := newServer(t)
 	cookie, _ := s.bootstrap()
 
-	created := s.json(http.MethodPost, "/api/v1/admin/policies", map[string]any{
+	created := s.json(http.MethodPost, "/api/internal/admin/policies", map[string]any{
 		"name":            "WebDAV 换域名",
 		"type":            "webdav",
 		"enabled":         true,
@@ -1211,7 +1210,7 @@ func TestImageURLUsesCurrentWebDAVDefaultDomain(t *testing.T) {
 		t.Fatalf("写入图片记录失败: %v", err)
 	}
 
-	detail := s.json(http.MethodGet, fmt.Sprintf("/api/v1/images/%d", record.ID), nil, []*http.Cookie{cookie})
+	detail := s.json(http.MethodGet, fmt.Sprintf("/api/internal/images/%d", record.ID), nil, []*http.Cookie{cookie})
 	if detail.Status != http.StatusOK {
 		t.Fatalf("读取图片详情失败: %d %s", detail.Status, string(detail.Body))
 	}
@@ -1226,7 +1225,7 @@ func TestUploadImages(t *testing.T) {
 	cookie, policyID := s.bootstrap()
 
 	content := pngContent(t, 3)
-	uploaded := s.upload("/api/v1/upload", "photo.png", content, map[string]string{
+	uploaded := s.upload("/api/internal/upload", "photo.png", content, map[string]string{
 		"policy_id": fmt.Sprint(policyID),
 	}, map[string]string{}, []*http.Cookie{cookie})
 	if uploaded.Status != http.StatusCreated {
@@ -1251,12 +1250,12 @@ func TestUploadImages(t *testing.T) {
 	id := int64(record["id"].(float64))
 
 	// 去重: 同内容再次上传返回 200 且不新建记录.
-	again := s.upload("/api/v1/upload", "photo2.png", content, nil, map[string]string{}, []*http.Cookie{cookie})
+	again := s.upload("/api/internal/upload", "photo2.png", content, nil, map[string]string{}, []*http.Cookie{cookie})
 	if again.Status != http.StatusOK || s.decode(again)["dedup"] != true {
 		t.Errorf("重复上传应命中服务端去重: %d %s", again.Status, string(again.Body))
 	}
 
-	list := s.raw(http.MethodGet, "/api/v1/images?page=1&page_size=10", nil, nil, []*http.Cookie{cookie})
+	list := s.raw(http.MethodGet, "/api/internal/images?page=1&page_size=10", nil, nil, []*http.Cookie{cookie})
 	if list.Status != http.StatusOK {
 		t.Fatalf("列表失败: %d %s", list.Status, string(list.Body))
 	}
@@ -1286,11 +1285,11 @@ func TestUploadImages(t *testing.T) {
 		t.Errorf("列表项应返回上传用户邮箱: %v", item["user_email"])
 	}
 
-	fuzzy := s.raw(http.MethodGet, "/api/v1/images?user=ADMIN%40EXA", nil, nil, []*http.Cookie{cookie})
+	fuzzy := s.raw(http.MethodGet, "/api/internal/images?user=ADMIN%40EXA", nil, nil, []*http.Cookie{cookie})
 	if fuzzy.Status != http.StatusOK || s.decode(fuzzy)["total"].(float64) != 1 {
 		t.Errorf("邮箱模糊筛选失败: %d %s", fuzzy.Status, string(fuzzy.Body))
 	}
-	miss := s.raw(http.MethodGet, "/api/v1/images?user=nobody", nil, nil, []*http.Cookie{cookie})
+	miss := s.raw(http.MethodGet, "/api/internal/images?user=nobody", nil, nil, []*http.Cookie{cookie})
 	if miss.Status != http.StatusOK || s.decode(miss)["total"].(float64) != 0 {
 		t.Errorf("邮箱筛选不匹配时应返回空列表: %d %s", miss.Status, string(miss.Body))
 	}
@@ -1321,7 +1320,7 @@ func TestUploadImages(t *testing.T) {
 	if err := s.db.Create(&scan).Error; err != nil {
 		t.Fatalf("写入扫描记录失败: %v", err)
 	}
-	uploadedOnly := s.raw(http.MethodGet, "/api/v1/images?source=web,api", nil, nil, []*http.Cookie{cookie})
+	uploadedOnly := s.raw(http.MethodGet, "/api/internal/images?source=web,api", nil, nil, []*http.Cookie{cookie})
 	if uploadedOnly.Status != http.StatusOK {
 		t.Fatalf("来源筛选失败: %d %s", uploadedOnly.Status, string(uploadedOnly.Body))
 	}
@@ -1333,17 +1332,17 @@ func TestUploadImages(t *testing.T) {
 	if uploadedItem["original_filename"] != "photo.png" {
 		t.Errorf("来源筛选返回了扫描补录记录: %v", uploadedItem)
 	}
-	invalidSource := s.raw(http.MethodGet, "/api/v1/images?source=svg", nil, nil, []*http.Cookie{cookie})
+	invalidSource := s.raw(http.MethodGet, "/api/internal/images?source=svg", nil, nil, []*http.Cookie{cookie})
 	if invalidSource.Status != http.StatusBadRequest {
 		t.Errorf("非法来源应返回 400: %d %s", invalidSource.Status, string(invalidSource.Body))
 	}
 
-	detail := s.raw(http.MethodGet, fmt.Sprintf("/api/v1/images/%d", id), nil, nil, []*http.Cookie{cookie})
+	detail := s.raw(http.MethodGet, fmt.Sprintf("/api/internal/images/%d", id), nil, nil, []*http.Cookie{cookie})
 	if detail.Status != http.StatusOK {
 		t.Errorf("详情失败: %d %s", detail.Status, string(detail.Body))
 	}
 
-	batch := s.json(http.MethodPost, "/api/v1/images/batch-delete", map[string]any{
+	batch := s.json(http.MethodPost, "/api/internal/images/batch-delete", map[string]any{
 		"ids": []int64{id},
 	}, []*http.Cookie{cookie})
 	if batch.Status != http.StatusOK {
@@ -1358,7 +1357,7 @@ func TestUploadImages(t *testing.T) {
 		t.Errorf("引用归零时应删除外部对象: %v", first)
 	}
 
-	stats := s.raw(http.MethodGet, "/api/v1/admin/stats", nil, nil, []*http.Cookie{cookie})
+	stats := s.raw(http.MethodGet, "/api/internal/admin/stats", nil, nil, []*http.Cookie{cookie})
 	if stats.Status != http.StatusOK {
 		t.Fatalf("概览失败: %d %s", stats.Status, string(stats.Body))
 	}
@@ -1382,7 +1381,7 @@ func TestUploadWebDAVFailureDoesNotExposeResponseBody(t *testing.T) {
 	}))
 	defer webdavServer.Close()
 
-	policy := s.json(http.MethodPost, "/api/v1/admin/policies", map[string]any{
+	policy := s.json(http.MethodPost, "/api/internal/admin/policies", map[string]any{
 		"name":            "错误后端",
 		"type":            "webdav",
 		"enabled":         true,
@@ -1395,7 +1394,7 @@ func TestUploadWebDAVFailureDoesNotExposeResponseBody(t *testing.T) {
 		t.Fatalf("创建测试策略失败: %d %s", policy.Status, string(policy.Body))
 	}
 	policyID := int64(s.decode(policy)["id"].(float64))
-	upload := s.upload("/api/v1/upload", "private.png", pngContent(t, 31), map[string]string{
+	upload := s.upload("/api/internal/upload", "private.png", pngContent(t, 31), map[string]string{
 		"policy_id": fmt.Sprint(policyID),
 	}, map[string]string{}, []*http.Cookie{adminCookie})
 	if upload.Status != http.StatusBadGateway {
@@ -1428,7 +1427,7 @@ func TestAdminListOneImgBuckets(t *testing.T) {
 	if err != nil {
 		t.Fatalf("序列化请求失败: %v", err)
 	}
-	listed := s.raw(http.MethodPost, "/api/v1/admin/policies/buckets", bytes.NewReader(body), map[string]string{
+	listed := s.raw(http.MethodPost, "/api/internal/admin/policies/buckets", bytes.NewReader(body), map[string]string{
 		"Content-Type": "application/json",
 	}, []*http.Cookie{cookie})
 	if listed.Status != http.StatusOK {
@@ -1445,7 +1444,7 @@ func TestAdminListOneImgBuckets(t *testing.T) {
 		t.Fatalf("存储桶响应 = %+v", buckets)
 	}
 
-	missingToken := s.json(http.MethodPost, "/api/v1/admin/policies/buckets", map[string]any{
+	missingToken := s.json(http.MethodPost, "/api/internal/admin/policies/buckets", map[string]any{
 		"type":   "oneimg",
 		"config": map[string]string{"endpoint": oneimgServer.URL},
 	}, []*http.Cookie{cookie})
@@ -1460,7 +1459,7 @@ func TestFileSizeLimitPrecedence(t *testing.T) {
 	adminCookie, policyID := s.bootstrap()
 
 	// 系统基线改为 100 MiB.
-	settings := s.json(http.MethodPatch, "/api/v1/admin/settings", map[string]any{
+	settings := s.json(http.MethodPatch, "/api/internal/admin/settings", map[string]any{
 		"max_file_size_bytes": 100 << 20,
 	}, []*http.Cookie{adminCookie})
 	if settings.Status != http.StatusOK {
@@ -1468,7 +1467,7 @@ func TestFileSizeLimitPrecedence(t *testing.T) {
 	}
 
 	// 驱动上限 3 MiB 的策略: 用 sobot 会走外部请求, 改为直接设置策略级上限验证持久化.
-	limited := s.json(http.MethodPatch, fmt.Sprintf("/api/v1/admin/policies/%d", policyID), map[string]any{
+	limited := s.json(http.MethodPatch, fmt.Sprintf("/api/internal/admin/policies/%d", policyID), map[string]any{
 		"max_file_size_bytes": 3 << 20,
 	}, []*http.Cookie{adminCookie})
 	if limited.Status != http.StatusOK {
@@ -1478,7 +1477,7 @@ func TestFileSizeLimitPrecedence(t *testing.T) {
 		t.Fatalf("策略单文件上限未保存: %d", got)
 	}
 	// 超过全局基线的策略上限必须被拒绝.
-	beyondGlobal := s.json(http.MethodPatch, fmt.Sprintf("/api/v1/admin/policies/%d", policyID), map[string]any{
+	beyondGlobal := s.json(http.MethodPatch, fmt.Sprintf("/api/internal/admin/policies/%d", policyID), map[string]any{
 		"max_file_size_bytes": 200 << 20,
 	}, []*http.Cookie{adminCookie})
 	if beyondGlobal.Status != http.StatusBadRequest {
@@ -1486,7 +1485,7 @@ func TestFileSizeLimitPrecedence(t *testing.T) {
 	}
 
 	// 用户组: a = 1 MiB, b = 90 MiB.
-	createA := s.json(http.MethodPost, "/api/v1/admin/groups", map[string]any{
+	createA := s.json(http.MethodPost, "/api/internal/admin/groups", map[string]any{
 		"name":                "限流组A",
 		"permissions":         []string{"upload"},
 		"max_file_size_bytes": 1 << 20,
@@ -1495,7 +1494,7 @@ func TestFileSizeLimitPrecedence(t *testing.T) {
 		t.Fatalf("创建组 A 失败: %d %s", createA.Status, string(createA.Body))
 	}
 	groupA := int64(s.decode(createA)["id"].(float64))
-	createB := s.json(http.MethodPost, "/api/v1/admin/groups", map[string]any{
+	createB := s.json(http.MethodPost, "/api/internal/admin/groups", map[string]any{
 		"name":                "限流组B",
 		"permissions":         []string{"upload"},
 		"max_file_size_bytes": 90 << 20,
@@ -1505,14 +1504,14 @@ func TestFileSizeLimitPrecedence(t *testing.T) {
 	}
 	groupB := int64(s.decode(createB)["id"].(float64))
 	// 高于全局基线的组上限必须被拒绝.
-	overGroup := s.json(http.MethodPatch, fmt.Sprintf("/api/v1/admin/groups/%d", groupB), map[string]any{
+	overGroup := s.json(http.MethodPatch, fmt.Sprintf("/api/internal/admin/groups/%d", groupB), map[string]any{
 		"max_file_size_bytes": 900 << 20,
 	}, []*http.Cookie{adminCookie})
 	if overGroup.Status != http.StatusBadRequest {
 		t.Fatalf("组上限超过全局应返回 400, 实际 %d %s", overGroup.Status, string(overGroup.Body))
 	}
 	for _, groupID := range []int64{groupA, groupB} {
-		auth := s.json(http.MethodPut, fmt.Sprintf("/api/v1/admin/groups/%d/policies", groupID), map[string]any{
+		auth := s.json(http.MethodPut, fmt.Sprintf("/api/internal/admin/groups/%d/policies", groupID), map[string]any{
 			"policy_ids": []int64{policyID},
 		}, []*http.Cookie{adminCookie})
 		if auth.Status != http.StatusNoContent {
@@ -1521,7 +1520,7 @@ func TestFileSizeLimitPrecedence(t *testing.T) {
 	}
 
 	login := func(username string, groupID int64) *http.Cookie {
-		created := s.json(http.MethodPost, "/api/v1/admin/users", map[string]any{
+		created := s.json(http.MethodPost, "/api/internal/admin/users", map[string]any{
 			"username": username,
 			"email":    username + "@example.com",
 			"password": "password123",
@@ -1530,7 +1529,7 @@ func TestFileSizeLimitPrecedence(t *testing.T) {
 		if created.Status != http.StatusCreated {
 			t.Fatalf("创建用户 %s 失败: %d %s", username, created.Status, string(created.Body))
 		}
-		userLogin := s.json(http.MethodPost, "/api/v1/auth/login", map[string]any{
+		userLogin := s.json(http.MethodPost, "/api/internal/auth/login", map[string]any{
 			"identifier": username + "@example.com",
 			"password":   "password123",
 		}, nil)
@@ -1554,7 +1553,7 @@ func TestFileSizeLimitPrecedence(t *testing.T) {
 	twoMiB := sized(2 << 20)
 
 	upload := func(cookie *http.Cookie, content []byte) *response {
-		return s.upload("/api/v1/upload", "size.png", content, map[string]string{
+		return s.upload("/api/internal/upload", "size.png", content, map[string]string{
 			"policy_id": fmt.Sprint(policyID),
 		}, map[string]string{}, []*http.Cookie{cookie})
 	}
@@ -1585,7 +1584,7 @@ func TestAdminReorderPolicies(t *testing.T) {
 
 	create := func(name string) int64 {
 		t.Helper()
-		created := s.json(http.MethodPost, "/api/v1/admin/policies", map[string]any{
+		created := s.json(http.MethodPost, "/api/internal/admin/policies", map[string]any{
 			"name":            name,
 			"type":            "webdav",
 			"enabled":         true,
@@ -1604,14 +1603,14 @@ func TestAdminReorderPolicies(t *testing.T) {
 	secondID := create("第二策略")
 	thirdID := create("第三策略")
 
-	reordered := s.json(http.MethodPatch, "/api/v1/admin/policies", map[string]any{
+	reordered := s.json(http.MethodPatch, "/api/internal/admin/policies", map[string]any{
 		"ids": []int64{thirdID, firstID, secondID},
 	}, []*http.Cookie{cookie})
 	if reordered.Status != http.StatusNoContent {
 		t.Fatalf("重排策略失败: %d %s", reordered.Status, string(reordered.Body))
 	}
 
-	listed := s.json(http.MethodGet, "/api/v1/admin/policies", nil, []*http.Cookie{cookie})
+	listed := s.json(http.MethodGet, "/api/internal/admin/policies", nil, []*http.Cookie{cookie})
 	if listed.Status != http.StatusOK {
 		t.Fatalf("读取策略失败: %d %s", listed.Status, string(listed.Body))
 	}
@@ -1632,7 +1631,7 @@ func TestAdminReorderPolicies(t *testing.T) {
 		}
 	}
 
-	duplicated := s.json(http.MethodPatch, "/api/v1/admin/policies", map[string]any{
+	duplicated := s.json(http.MethodPatch, "/api/internal/admin/policies", map[string]any{
 		"ids": []int64{firstID, firstID},
 	}, []*http.Cookie{cookie})
 	if duplicated.Status != http.StatusBadRequest {
@@ -1644,7 +1643,7 @@ func TestAdminEndpointsAndPermissions(t *testing.T) {
 	s := newServer(t)
 	cookie, policyID := s.bootstrap()
 
-	groups := s.raw(http.MethodGet, "/api/v1/admin/groups", nil, nil, []*http.Cookie{cookie})
+	groups := s.raw(http.MethodGet, "/api/internal/admin/groups", nil, nil, []*http.Cookie{cookie})
 	if groups.Status != http.StatusOK {
 		t.Fatalf("读取用户组失败: %d %s", groups.Status, string(groups.Body))
 	}
@@ -1662,14 +1661,14 @@ func TestAdminEndpointsAndPermissions(t *testing.T) {
 		t.Fatal("未找到普通用户组")
 	}
 
-	authorized := s.json(http.MethodPut, fmt.Sprintf("/api/v1/admin/groups/%d/policies", normalGroupID), map[string]any{
+	authorized := s.json(http.MethodPut, fmt.Sprintf("/api/internal/admin/groups/%d/policies", normalGroupID), map[string]any{
 		"policy_ids": []int64{policyID},
 	}, []*http.Cookie{cookie})
 	if authorized.Status != http.StatusNoContent {
 		t.Fatalf("授权策略失败: %d %s", authorized.Status, string(authorized.Body))
 	}
 
-	createdUser := s.json(http.MethodPost, "/api/v1/admin/users", map[string]any{
+	createdUser := s.json(http.MethodPost, "/api/internal/admin/users", map[string]any{
 		"username": "alice",
 		"email":    "alice@example.com",
 		"password": "password123",
@@ -1680,21 +1679,21 @@ func TestAdminEndpointsAndPermissions(t *testing.T) {
 	}
 	userID := int64(s.decode(createdUser)["id"].(float64))
 
-	banned := s.json(http.MethodPatch, fmt.Sprintf("/api/v1/admin/users/%d", userID), map[string]any{
+	banned := s.json(http.MethodPatch, fmt.Sprintf("/api/internal/admin/users/%d", userID), map[string]any{
 		"status": 2,
 	}, []*http.Cookie{cookie})
 	if banned.Status != http.StatusOK {
 		t.Fatalf("封禁用户失败: %d %s", banned.Status, string(banned.Body))
 	}
 
-	aliceLogin := s.json(http.MethodPost, "/api/v1/auth/login", map[string]any{
+	aliceLogin := s.json(http.MethodPost, "/api/internal/auth/login", map[string]any{
 		"identifier": "alice@example.com",
 		"password":   "password123",
 	}, nil)
 	if aliceLogin.Status != http.StatusUnauthorized {
 		t.Errorf("封禁账号登录应返回通用 401, 实际 %d %s", aliceLogin.Status, string(aliceLogin.Body))
 	}
-	missingLogin := s.json(http.MethodPost, "/api/v1/auth/login", map[string]any{
+	missingLogin := s.json(http.MethodPost, "/api/internal/auth/login", map[string]any{
 		"identifier": "missing@example.com",
 		"password":   "password123",
 	}, nil)
@@ -1705,7 +1704,7 @@ func TestAdminEndpointsAndPermissions(t *testing.T) {
 	if err := s.svc.Settings.Update(nil); err != nil {
 		t.Fatalf("空更新应成功: %v", err)
 	}
-	settings := s.raw(http.MethodGet, "/api/v1/admin/settings", nil, nil, []*http.Cookie{cookie})
+	settings := s.raw(http.MethodGet, "/api/internal/admin/settings", nil, nil, []*http.Cookie{cookie})
 	if settings.Status != http.StatusOK {
 		t.Fatalf("读取设置失败: %d %s", settings.Status, string(settings.Body))
 	}
@@ -1714,7 +1713,7 @@ func TestAdminEndpointsAndPermissions(t *testing.T) {
 		t.Errorf("设置响应缺少内容: %v", settingsPayload)
 	}
 
-	updated := s.json(http.MethodPatch, "/api/v1/admin/settings", map[string]any{
+	updated := s.json(http.MethodPatch, "/api/internal/admin/settings", map[string]any{
 		"site_name":                       "Picsky 测试站",
 		"register_enabled":                false,
 		"captcha_secret":                  "secret-value",
@@ -1728,7 +1727,7 @@ func TestAdminEndpointsAndPermissions(t *testing.T) {
 		t.Errorf("设置更新结果不正确: %s", string(updated.Body))
 	}
 
-	registerDisabled := s.json(http.MethodPost, "/api/v1/auth/register", map[string]any{
+	registerDisabled := s.json(http.MethodPost, "/api/internal/auth/register", map[string]any{
 		"username": "bob",
 		"email":    "bob@example.com",
 		"password": "password123",
@@ -1737,7 +1736,7 @@ func TestAdminEndpointsAndPermissions(t *testing.T) {
 		t.Errorf("关闭注册后应返回 403, 实际 %d %s", registerDisabled.Status, string(registerDisabled.Body))
 	}
 
-	logs := s.raw(http.MethodGet, "/api/v1/admin/logs?page=1&page_size=50", nil, nil, []*http.Cookie{cookie})
+	logs := s.raw(http.MethodGet, "/api/internal/admin/logs?page=1&page_size=50", nil, nil, []*http.Cookie{cookie})
 	if logs.Status != http.StatusOK {
 		t.Fatalf("读取日志失败: %d %s", logs.Status, string(logs.Body))
 	}
@@ -1746,7 +1745,7 @@ func TestAdminEndpointsAndPermissions(t *testing.T) {
 		t.Errorf("审计日志应有内容: %v", logPayload)
 	}
 
-	tasks := s.raw(http.MethodGet, "/api/v1/admin/tasks", nil, nil, []*http.Cookie{cookie})
+	tasks := s.raw(http.MethodGet, "/api/internal/admin/tasks", nil, nil, []*http.Cookie{cookie})
 	if tasks.Status != http.StatusOK {
 		t.Fatalf("读取任务失败: %d %s", tasks.Status, string(tasks.Body))
 	}
@@ -1755,7 +1754,7 @@ func TestAdminEndpointsAndPermissions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("创建维护任务失败: %v", err)
 	}
-	runTaskPath := fmt.Sprintf("/api/v1/admin/tasks/%d/run", task.ID)
+	runTaskPath := fmt.Sprintf("/api/internal/admin/tasks/%d/run", task.ID)
 	for attempt := 1; attempt <= 2; attempt++ {
 		run := s.raw(http.MethodPost, runTaskPath, nil, nil, []*http.Cookie{cookie})
 		if run.Status != http.StatusNoContent {
@@ -1770,7 +1769,7 @@ func TestAdminEndpointsAndPermissions(t *testing.T) {
 		t.Fatalf("重跑后的任务状态或尝试次数不正确: %+v", rerunTask)
 	}
 
-	preview := s.json(http.MethodPost, "/api/v1/admin/policies/preview", map[string]any{
+	preview := s.json(http.MethodPost, "/api/internal/admin/policies/preview", map[string]any{
 		"path_template": "{md5:2}/{md5}.{ext}",
 		"policy_id":     policyID,
 	}, []*http.Cookie{cookie})
@@ -1782,12 +1781,12 @@ func TestAdminEndpointsAndPermissions(t *testing.T) {
 		t.Errorf("预览对象键不正确: %v", previewPayload["object_key"])
 	}
 
-	tested := s.raw(http.MethodPost, fmt.Sprintf("/api/v1/admin/policies/%d/test", policyID), nil, nil, []*http.Cookie{cookie})
+	tested := s.raw(http.MethodPost, fmt.Sprintf("/api/internal/admin/policies/%d/test", policyID), nil, nil, []*http.Cookie{cookie})
 	if tested.Status != http.StatusOK || s.decode(tested)["ok"] != true {
 		t.Errorf("连接测试失败: %d %s", tested.Status, string(tested.Body))
 	}
 
-	scanned := s.json(http.MethodPost, fmt.Sprintf("/api/v1/admin/policies/%d/scan", policyID), map[string]any{
+	scanned := s.json(http.MethodPost, fmt.Sprintf("/api/internal/admin/policies/%d/scan", policyID), map[string]any{
 		"dry_run": true,
 	}, []*http.Cookie{cookie})
 	if scanned.Status != http.StatusAccepted {
@@ -1798,24 +1797,24 @@ func TestAdminEndpointsAndPermissions(t *testing.T) {
 	if !ok || taskID <= 0 || scanTask["status"] != model.TaskPending {
 		t.Fatalf("扫描接口未返回待处理任务信息: %s", string(scanned.Body))
 	}
-	scanStatus := s.raw(http.MethodGet, fmt.Sprintf("/api/v1/admin/policies/%d/scan/%d", policyID, int64(taskID)), nil, nil, []*http.Cookie{cookie})
+	scanStatus := s.raw(http.MethodGet, fmt.Sprintf("/api/internal/admin/policies/%d/scan/%d", policyID, int64(taskID)), nil, nil, []*http.Cookie{cookie})
 	if scanStatus.Status != http.StatusOK || s.decode(scanStatus)["status"] != model.TaskPending {
 		t.Errorf("扫描任务状态查询失败: %d %s", scanStatus.Status, string(scanStatus.Body))
 	}
 
-	drivers := s.raw(http.MethodGet, "/api/v1/admin/policies/drivers", nil, nil, []*http.Cookie{cookie})
+	drivers := s.raw(http.MethodGet, "/api/internal/admin/policies/drivers", nil, nil, []*http.Cookie{cookie})
 	if drivers.Status != http.StatusOK || !strings.Contains(string(drivers.Body), "webdav") {
 		t.Errorf("驱动清单不正确: %d %s", drivers.Status, string(drivers.Body))
 	}
 
 	// 普通用户无权访问管理接口.
-	aliceEnabled := s.json(http.MethodPatch, fmt.Sprintf("/api/v1/admin/users/%d", userID), map[string]any{
+	aliceEnabled := s.json(http.MethodPatch, fmt.Sprintf("/api/internal/admin/users/%d", userID), map[string]any{
 		"status": 0,
 	}, []*http.Cookie{cookie})
 	if aliceEnabled.Status != http.StatusOK {
 		t.Fatalf("启用用户失败: %d", aliceEnabled.Status)
 	}
-	aliceLogin = s.json(http.MethodPost, "/api/v1/auth/login", map[string]any{
+	aliceLogin = s.json(http.MethodPost, "/api/internal/auth/login", map[string]any{
 		"identifier": "alice@example.com",
 		"password":   "password123",
 	}, nil)
@@ -1823,16 +1822,16 @@ func TestAdminEndpointsAndPermissions(t *testing.T) {
 		t.Fatalf("普通用户登录失败: %d %s", aliceLogin.Status, string(aliceLogin.Body))
 	}
 	aliceCookie := s.sessionCookie(aliceLogin)
-	forbidden := s.raw(http.MethodGet, "/api/v1/admin/users", nil, nil, []*http.Cookie{aliceCookie})
+	forbidden := s.raw(http.MethodGet, "/api/internal/admin/users", nil, nil, []*http.Cookie{aliceCookie})
 	if forbidden.Status != http.StatusForbidden {
 		t.Errorf("普通用户访问管理接口应返回 403, 实际 %d", forbidden.Status)
 	}
-	adminArea := s.raw(http.MethodGet, "/api/v1/admin/stats", nil, nil, []*http.Cookie{aliceCookie})
+	adminArea := s.raw(http.MethodGet, "/api/internal/admin/stats", nil, nil, []*http.Cookie{aliceCookie})
 	if adminArea.Status != http.StatusForbidden {
 		t.Errorf("普通用户访问后台概览应返回 403, 实际 %d", adminArea.Status)
 	}
 
-	policies := s.raw(http.MethodGet, "/api/v1/policies", nil, nil, []*http.Cookie{aliceCookie})
+	policies := s.raw(http.MethodGet, "/api/internal/policies", nil, nil, []*http.Cookie{aliceCookie})
 	if policies.Status != http.StatusOK {
 		t.Fatalf("读取可用策略失败: %d %s", policies.Status, string(policies.Body))
 	}
@@ -1870,20 +1869,20 @@ func TestAdminEndpointsAndPermissions(t *testing.T) {
 	}
 
 	// 用户组上限不能高于系统基线 (测试库基线为 10 MiB).
-	tooLarge := s.json(http.MethodPatch, fmt.Sprintf("/api/v1/admin/groups/%d", normalGroupID), map[string]any{
+	tooLarge := s.json(http.MethodPatch, fmt.Sprintf("/api/internal/admin/groups/%d", normalGroupID), map[string]any{
 		"max_file_size_bytes": 524288000,
 	}, []*http.Cookie{cookie})
 	if tooLarge.Status != http.StatusBadRequest {
 		t.Fatalf("用户组上限高于系统上限应被拒绝, 实际 %d %s", tooLarge.Status, string(tooLarge.Body))
 	}
 
-	limited := s.json(http.MethodPatch, fmt.Sprintf("/api/v1/admin/groups/%d", normalGroupID), map[string]any{
+	limited := s.json(http.MethodPatch, fmt.Sprintf("/api/internal/admin/groups/%d", normalGroupID), map[string]any{
 		"max_file_size_bytes": 5242880,
 	}, []*http.Cookie{cookie})
 	if limited.Status != http.StatusOK {
 		t.Fatalf("设置用户组单文件上限失败: %d %s", limited.Status, string(limited.Body))
 	}
-	overridden := s.raw(http.MethodGet, "/api/v1/policies", nil, nil, []*http.Cookie{aliceCookie})
+	overridden := s.raw(http.MethodGet, "/api/internal/policies", nil, nil, []*http.Cookie{aliceCookie})
 	if overridden.Status != http.StatusOK {
 		t.Fatalf("读取可用策略失败: %d %s", overridden.Status, string(overridden.Body))
 	}
@@ -1899,12 +1898,12 @@ func TestAdminEndpointsAndPermissions(t *testing.T) {
 		t.Errorf("用户组覆盖后应返回组单文件上限 5242880: %s", string(overridden.Body))
 	}
 
-	aliceUpload := s.upload("/api/v1/upload", "alice.png", pngContent(t, 9), nil, map[string]string{}, []*http.Cookie{aliceCookie})
+	aliceUpload := s.upload("/api/internal/upload", "alice.png", pngContent(t, 9), nil, map[string]string{}, []*http.Cookie{aliceCookie})
 	if aliceUpload.Status != http.StatusCreated {
 		t.Fatalf("普通用户上传失败: %d %s", aliceUpload.Status, string(aliceUpload.Body))
 	}
 
-	deletedUser := s.raw(http.MethodDelete, fmt.Sprintf("/api/v1/admin/users/%d", userID), nil, nil, []*http.Cookie{cookie})
+	deletedUser := s.raw(http.MethodDelete, fmt.Sprintf("/api/internal/admin/users/%d", userID), nil, nil, []*http.Cookie{cookie})
 	if deletedUser.Status != http.StatusNoContent {
 		t.Errorf("删除用户失败: %d %s", deletedUser.Status, string(deletedUser.Body))
 	}
@@ -1915,26 +1914,26 @@ func TestNativeUploadRejectsInvalidPayloads(t *testing.T) {
 	cookie, policyID := s.bootstrap()
 
 	svg := []byte(`<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>`)
-	svgUpload := s.upload("/api/v1/upload", "vector.svg", svg, nil, map[string]string{}, []*http.Cookie{cookie})
+	svgUpload := s.upload("/api/internal/upload", "vector.svg", svg, nil, map[string]string{}, []*http.Cookie{cookie})
 	if svgUpload.Status != http.StatusUnsupportedMediaType {
 		t.Errorf("SVG 应返回 415, 实际 %d %s", svgUpload.Status, string(svgUpload.Body))
 	}
 
-	missingFile := s.raw(http.MethodPost, "/api/v1/upload", strings.NewReader("not multipart"), map[string]string{
+	missingFile := s.raw(http.MethodPost, "/api/internal/upload", strings.NewReader("not multipart"), map[string]string{
 		"Content-Type": "multipart/form-data; boundary=xxx",
 	}, []*http.Cookie{cookie})
 	if missingFile.Status != http.StatusBadRequest {
 		t.Errorf("非法 multipart 应返回 400, 实际 %d", missingFile.Status)
 	}
 
-	badPolicy := s.upload("/api/v1/upload", "photo.png", pngContent(t, 11), map[string]string{
+	badPolicy := s.upload("/api/internal/upload", "photo.png", pngContent(t, 11), map[string]string{
 		"policy_id": "9999",
 	}, map[string]string{}, []*http.Cookie{cookie})
 	if badPolicy.Status != http.StatusNotFound {
 		t.Errorf("不存在的策略应返回 404, 实际 %d %s", badPolicy.Status, string(badPolicy.Body))
 	}
 
-	base64Upload := s.json(http.MethodPost, "/api/v1/upload/base64", map[string]any{
+	base64Upload := s.json(http.MethodPost, "/api/internal/upload/base64", map[string]any{
 		"filename":  "base64.png",
 		"data":      "data:image/png;base64," + base64Std(t, pngContent(t, 12)),
 		"policy_id": policyID,
@@ -1943,7 +1942,7 @@ func TestNativeUploadRejectsInvalidPayloads(t *testing.T) {
 		t.Errorf("base64 上传失败: %d %s", base64Upload.Status, string(base64Upload.Body))
 	}
 
-	notFound := s.raw(http.MethodGet, "/api/v1/unknown-endpoint", nil, nil, nil)
+	notFound := s.raw(http.MethodGet, "/api/internal/unknown-endpoint", nil, nil, nil)
 	if notFound.Status != http.StatusNotFound {
 		t.Errorf("未知 API 路径应返回 404, 实际 %d", notFound.Status)
 	}
@@ -1955,7 +1954,7 @@ func TestNativeUploadRejectsInvalidPayloads(t *testing.T) {
 func TestNativeUploadRejectsOversizedMultipartField(t *testing.T) {
 	s := newServer(t)
 	cookie, policyID := s.bootstrap()
-	result := s.upload("/api/v1/upload", "field-too-large.png", pngContent(t, 19), map[string]string{
+	result := s.upload("/api/internal/upload", "field-too-large.png", pngContent(t, 19), map[string]string{
 		"policy_id": fmt.Sprint(policyID),
 		"padding":   strings.Repeat("x", 4097),
 	}, map[string]string{}, []*http.Cookie{cookie})
@@ -1971,7 +1970,7 @@ func TestNativeUploadLimitsTotalMultipartFieldBytes(t *testing.T) {
 	for i := range 16 {
 		fields[fmt.Sprintf("field-%02d", i)] = strings.Repeat("x", 4096)
 	}
-	result := s.upload("/api/v1/upload", "field-budget.png", pngContent(t, 20), fields, map[string]string{}, []*http.Cookie{cookie})
+	result := s.upload("/api/internal/upload", "field-budget.png", pngContent(t, 20), fields, map[string]string{}, []*http.Cookie{cookie})
 	if result.Status != http.StatusBadRequest {
 		t.Fatalf("超过 multipart 字段总量预算应返回 400, 实际 %d %s", result.Status, string(result.Body))
 	}
@@ -1984,12 +1983,12 @@ func TestNativeUploadLimitsMultipartFieldCount(t *testing.T) {
 	for i := range 63 {
 		fields[fmt.Sprintf("field-%02d", i)] = ""
 	}
-	withinLimit := s.upload("/api/v1/upload", "field-count.png", pngContent(t, 21), fields, map[string]string{}, []*http.Cookie{cookie})
+	withinLimit := s.upload("/api/internal/upload", "field-count.png", pngContent(t, 21), fields, map[string]string{}, []*http.Cookie{cookie})
 	if withinLimit.Status != http.StatusCreated {
 		t.Fatalf("64 个非文件字段应通过: %d %s", withinLimit.Status, string(withinLimit.Body))
 	}
 	fields["field-over-limit"] = ""
-	overLimit := s.upload("/api/v1/upload", "field-count-over.png", pngContent(t, 22), fields, map[string]string{}, []*http.Cookie{cookie})
+	overLimit := s.upload("/api/internal/upload", "field-count-over.png", pngContent(t, 22), fields, map[string]string{}, []*http.Cookie{cookie})
 	if overLimit.Status != http.StatusBadRequest {
 		t.Fatalf("超过 multipart 字段数量上限应返回 400, 实际 %d %s", overLimit.Status, string(overLimit.Body))
 	}
@@ -1998,7 +1997,7 @@ func TestNativeUploadLimitsMultipartFieldCount(t *testing.T) {
 func TestNativeUploadChecksPermissionBeforeReadingMultipartBody(t *testing.T) {
 	s := newServer(t)
 	adminCookie, policyID := s.bootstrap()
-	group := s.json(http.MethodPost, "/api/v1/admin/groups", map[string]any{
+	group := s.json(http.MethodPost, "/api/internal/admin/groups", map[string]any{
 		"name":        "无上传权限组",
 		"permissions": []string{"view_all"},
 	}, []*http.Cookie{adminCookie})
@@ -2006,7 +2005,7 @@ func TestNativeUploadChecksPermissionBeforeReadingMultipartBody(t *testing.T) {
 		t.Fatalf("创建无上传权限组失败: %d %s", group.Status, string(group.Body))
 	}
 	groupID := int64(s.decode(group)["id"].(float64))
-	created := s.json(http.MethodPost, "/api/v1/admin/users", map[string]any{
+	created := s.json(http.MethodPost, "/api/internal/admin/users", map[string]any{
 		"username": "noupload",
 		"email":    "no-upload@example.com",
 		"password": "password123",
@@ -2015,7 +2014,7 @@ func TestNativeUploadChecksPermissionBeforeReadingMultipartBody(t *testing.T) {
 	if created.Status != http.StatusCreated {
 		t.Fatalf("创建无上传权限用户失败: %d %s", created.Status, string(created.Body))
 	}
-	login := s.json(http.MethodPost, "/api/v1/auth/login", map[string]any{
+	login := s.json(http.MethodPost, "/api/internal/auth/login", map[string]any{
 		"identifier": "no-upload@example.com",
 		"password":   "password123",
 	}, nil)
@@ -2026,7 +2025,7 @@ func TestNativeUploadChecksPermissionBeforeReadingMultipartBody(t *testing.T) {
 		"policy_id": fmt.Sprint(policyID),
 		"padding":   strings.Repeat("x", 2<<20),
 	}
-	result, bytesRead, bodySize := s.countedUpload("/api/v1/upload", "denied.png", pngContent(t, 23), fields, []*http.Cookie{s.sessionCookie(login)})
+	result, bytesRead, bodySize := s.countedUpload("/api/internal/upload", "denied.png", pngContent(t, 23), fields, []*http.Cookie{s.sessionCookie(login)})
 	if result.Status != http.StatusForbidden {
 		t.Fatalf("无上传权限应返回 403, 实际 %d %s", result.Status, string(result.Body))
 	}
@@ -2038,7 +2037,7 @@ func TestNativeUploadChecksPermissionBeforeReadingMultipartBody(t *testing.T) {
 func TestNativeUploadChecksRateLimitBeforeReadingMultipartBody(t *testing.T) {
 	s := newServer(t)
 	adminCookie, policyID := s.bootstrap()
-	group := s.json(http.MethodPost, "/api/v1/admin/groups", map[string]any{
+	group := s.json(http.MethodPost, "/api/internal/admin/groups", map[string]any{
 		"name":              "限速上传组",
 		"permissions":       []string{"upload", "manage_policies"},
 		"upload_rate_limit": 1,
@@ -2047,7 +2046,7 @@ func TestNativeUploadChecksRateLimitBeforeReadingMultipartBody(t *testing.T) {
 		t.Fatalf("创建限速上传组失败: %d %s", group.Status, string(group.Body))
 	}
 	groupID := int64(s.decode(group)["id"].(float64))
-	created := s.json(http.MethodPost, "/api/v1/admin/users", map[string]any{
+	created := s.json(http.MethodPost, "/api/internal/admin/users", map[string]any{
 		"username": "ratelimited",
 		"email":    "rate-limited@example.com",
 		"password": "password123",
@@ -2056,7 +2055,7 @@ func TestNativeUploadChecksRateLimitBeforeReadingMultipartBody(t *testing.T) {
 	if created.Status != http.StatusCreated {
 		t.Fatalf("创建限速用户失败: %d %s", created.Status, string(created.Body))
 	}
-	login := s.json(http.MethodPost, "/api/v1/auth/login", map[string]any{
+	login := s.json(http.MethodPost, "/api/internal/auth/login", map[string]any{
 		"identifier": "rate-limited@example.com",
 		"password":   "password123",
 	}, nil)
@@ -2064,7 +2063,7 @@ func TestNativeUploadChecksRateLimitBeforeReadingMultipartBody(t *testing.T) {
 		t.Fatalf("限速用户登录失败: %d %s", login.Status, string(login.Body))
 	}
 	cookie := s.sessionCookie(login)
-	first := s.upload("/api/v1/upload", "first.png", pngContent(t, 24), map[string]string{
+	first := s.upload("/api/internal/upload", "first.png", pngContent(t, 24), map[string]string{
 		"policy_id": fmt.Sprint(policyID),
 	}, map[string]string{}, []*http.Cookie{cookie})
 	if first.Status != http.StatusCreated {
@@ -2075,7 +2074,7 @@ func TestNativeUploadChecksRateLimitBeforeReadingMultipartBody(t *testing.T) {
 		"policy_id": fmt.Sprint(policyID),
 		"padding":   strings.Repeat("x", 2<<20),
 	}
-	result, bytesRead, bodySize := s.countedUpload("/api/v1/upload", "limited.png", pngContent(t, 25), fields, []*http.Cookie{cookie})
+	result, bytesRead, bodySize := s.countedUpload("/api/internal/upload", "limited.png", pngContent(t, 25), fields, []*http.Cookie{cookie})
 	if result.Status != http.StatusTooManyRequests {
 		t.Fatalf("超出上传速率应返回 429, 实际 %d %s", result.Status, string(result.Body))
 	}
@@ -2087,7 +2086,7 @@ func TestNativeUploadChecksRateLimitBeforeReadingMultipartBody(t *testing.T) {
 func TestBase64UploadChecksPermissionBeforeReadingBody(t *testing.T) {
 	s := newServer(t)
 	adminCookie, _ := s.bootstrap()
-	group := s.json(http.MethodPost, "/api/v1/admin/groups", map[string]any{
+	group := s.json(http.MethodPost, "/api/internal/admin/groups", map[string]any{
 		"name":        "无上传权限组",
 		"permissions": []string{"view_all"},
 	}, []*http.Cookie{adminCookie})
@@ -2095,7 +2094,7 @@ func TestBase64UploadChecksPermissionBeforeReadingBody(t *testing.T) {
 		t.Fatalf("创建无上传权限组失败: %d %s", group.Status, string(group.Body))
 	}
 	groupID := int64(s.decode(group)["id"].(float64))
-	created := s.json(http.MethodPost, "/api/v1/admin/users", map[string]any{
+	created := s.json(http.MethodPost, "/api/internal/admin/users", map[string]any{
 		"username": "base64noupload",
 		"email":    "base64-no-upload@example.com",
 		"password": "password123",
@@ -2104,7 +2103,7 @@ func TestBase64UploadChecksPermissionBeforeReadingBody(t *testing.T) {
 	if created.Status != http.StatusCreated {
 		t.Fatalf("创建无上传权限用户失败: %d %s", created.Status, string(created.Body))
 	}
-	login := s.json(http.MethodPost, "/api/v1/auth/login", map[string]any{
+	login := s.json(http.MethodPost, "/api/internal/auth/login", map[string]any{
 		"identifier": "base64-no-upload@example.com",
 		"password":   "password123",
 	}, nil)
@@ -2115,7 +2114,7 @@ func TestBase64UploadChecksPermissionBeforeReadingBody(t *testing.T) {
 	body := fmt.Sprintf(`{"data":"%s","padding":"%s"}`,
 		base64.StdEncoding.EncodeToString(pngContent(t, 27)), strings.Repeat("x", 2<<20))
 	countedBody := &countingReadCloser{reader: bytes.NewReader([]byte(body))}
-	request := httptest.NewRequest(http.MethodPost, "/api/v1/upload/base64", countedBody)
+	request := httptest.NewRequest(http.MethodPost, "/api/internal/upload/base64", countedBody)
 	request.ContentLength = int64(len(body))
 	request.Header.Set("Content-Type", "application/json")
 	request.AddCookie(s.sessionCookie(login))
@@ -2135,7 +2134,7 @@ func TestAdminPermissionDelegationIsBoundToActor(t *testing.T) {
 	s := newServer(t)
 	adminCookie, _ := s.bootstrap()
 
-	highGroup := s.json(http.MethodPost, "/api/v1/admin/groups", map[string]any{
+	highGroup := s.json(http.MethodPost, "/api/internal/admin/groups", map[string]any{
 		"name":        "自定义全权组",
 		"permissions": model.AllPermissions().Names(),
 	}, []*http.Cookie{adminCookie})
@@ -2144,7 +2143,7 @@ func TestAdminPermissionDelegationIsBoundToActor(t *testing.T) {
 	}
 	highGroupID := int64(s.decode(highGroup)["id"].(float64))
 
-	settingsGroup := s.json(http.MethodPost, "/api/v1/admin/groups", map[string]any{
+	settingsGroup := s.json(http.MethodPost, "/api/internal/admin/groups", map[string]any{
 		"name":        "设置管理员组",
 		"permissions": []string{"manage_policies", "manage_users", "manage_groups", "manage_settings", "view_logs", "view_all", "delete_all"},
 	}, []*http.Cookie{adminCookie})
@@ -2152,7 +2151,7 @@ func TestAdminPermissionDelegationIsBoundToActor(t *testing.T) {
 		t.Fatalf("创建设置管理员组失败: %d %s", settingsGroup.Status, string(settingsGroup.Body))
 	}
 	settingsGroupID := int64(s.decode(settingsGroup)["id"].(float64))
-	createdUser := s.json(http.MethodPost, "/api/v1/admin/users", map[string]any{
+	createdUser := s.json(http.MethodPost, "/api/internal/admin/users", map[string]any{
 		"username": "settingsmanager",
 		"email":    "settings-manager@example.com",
 		"password": "password123",
@@ -2161,7 +2160,7 @@ func TestAdminPermissionDelegationIsBoundToActor(t *testing.T) {
 	if createdUser.Status != http.StatusCreated {
 		t.Fatalf("创建设置管理员失败: %d %s", createdUser.Status, string(createdUser.Body))
 	}
-	login := s.json(http.MethodPost, "/api/v1/auth/login", map[string]any{
+	login := s.json(http.MethodPost, "/api/internal/auth/login", map[string]any{
 		"identifier": "settings-manager@example.com",
 		"password":   "password123",
 	}, nil)
@@ -2184,27 +2183,27 @@ func TestAdminPermissionDelegationIsBoundToActor(t *testing.T) {
 		path    string
 		payload map[string]any
 	}{
-		{"修改管理员密码", http.MethodPatch, fmt.Sprintf("/api/v1/admin/users/%d", adminUser.ID), map[string]any{
+		{"修改管理员密码", http.MethodPatch, fmt.Sprintf("/api/internal/admin/users/%d", adminUser.ID), map[string]any{
 			"password": "attacker-pass-123",
 		}},
-		{"封禁管理员", http.MethodPatch, fmt.Sprintf("/api/v1/admin/users/%d", adminUser.ID), map[string]any{
+		{"封禁管理员", http.MethodPatch, fmt.Sprintf("/api/internal/admin/users/%d", adminUser.ID), map[string]any{
 			"status": 2,
 		}},
-		{"删除管理员", http.MethodDelete, fmt.Sprintf("/api/v1/admin/users/%d", adminUser.ID), nil},
+		{"删除管理员", http.MethodDelete, fmt.Sprintf("/api/internal/admin/users/%d", adminUser.ID), nil},
 	} {
 		result := s.json(attempt.method, attempt.path, attempt.payload, []*http.Cookie{managerCookie})
 		if result.Status != http.StatusForbidden {
 			t.Errorf("%s 应返回 403, 实际 %d %s", attempt.name, result.Status, string(result.Body))
 		}
 	}
-	if adminLogin := s.json(http.MethodPost, "/api/v1/auth/login", map[string]any{
+	if adminLogin := s.json(http.MethodPost, "/api/internal/auth/login", map[string]any{
 		"identifier": "admin@example.com",
 		"password":   "password123",
 	}, nil); adminLogin.Status != http.StatusOK {
 		t.Errorf("被拒绝的密码修改不应影响管理员登录: %d %s", adminLogin.Status, string(adminLogin.Body))
 	}
 
-	secondAdmin := s.json(http.MethodPost, "/api/v1/admin/users", map[string]any{
+	secondAdmin := s.json(http.MethodPost, "/api/internal/admin/users", map[string]any{
 		"username": "secondadmin",
 		"email":    "second-admin@example.com",
 		"password": "password123",
@@ -2214,12 +2213,12 @@ func TestAdminPermissionDelegationIsBoundToActor(t *testing.T) {
 		t.Fatalf("创建第二个管理员失败: %d %s", secondAdmin.Status, string(secondAdmin.Body))
 	}
 	secondAdminID := int64(s.decode(secondAdmin)["id"].(float64))
-	if banned := s.json(http.MethodPatch, fmt.Sprintf("/api/v1/admin/users/%d", secondAdminID), map[string]any{
+	if banned := s.json(http.MethodPatch, fmt.Sprintf("/api/internal/admin/users/%d", secondAdminID), map[string]any{
 		"status": 2,
 	}, []*http.Cookie{adminCookie}); banned.Status != http.StatusOK {
 		t.Fatalf("封禁第二个管理员失败: %d %s", banned.Status, string(banned.Body))
 	}
-	if unban := s.json(http.MethodPatch, fmt.Sprintf("/api/v1/admin/users/%d", secondAdminID), map[string]any{
+	if unban := s.json(http.MethodPatch, fmt.Sprintf("/api/internal/admin/users/%d", secondAdminID), map[string]any{
 		"status": 0,
 	}, []*http.Cookie{managerCookie}); unban.Status != http.StatusForbidden {
 		t.Errorf("解封管理员应返回 403, 实际 %d %s", unban.Status, string(unban.Body))
@@ -2231,11 +2230,11 @@ func TestAdminPermissionDelegationIsBoundToActor(t *testing.T) {
 		path    string
 		payload map[string]any
 	}{
-		{"修改管理员组", http.MethodPatch, fmt.Sprintf("/api/v1/admin/groups/%d", adminGroup.ID), map[string]any{
+		{"修改管理员组", http.MethodPatch, fmt.Sprintf("/api/internal/admin/groups/%d", adminGroup.ID), map[string]any{
 			"name": "被改名的管理员组",
 		}},
-		{"删除管理员组", http.MethodDelete, fmt.Sprintf("/api/v1/admin/groups/%d", adminGroup.ID), nil},
-		{"覆盖管理员组策略", http.MethodPut, fmt.Sprintf("/api/v1/admin/groups/%d/policies", adminGroup.ID), map[string]any{
+		{"删除管理员组", http.MethodDelete, fmt.Sprintf("/api/internal/admin/groups/%d", adminGroup.ID), nil},
+		{"覆盖管理员组策略", http.MethodPut, fmt.Sprintf("/api/internal/admin/groups/%d/policies", adminGroup.ID), map[string]any{
 			"policy_ids": []int64{},
 		}},
 	} {
@@ -2252,13 +2251,13 @@ func TestAdminPermissionDelegationIsBoundToActor(t *testing.T) {
 		t.Errorf("被拒绝的用户组操作不应改动管理员组: %+v", reloadedAdminGroup)
 	}
 
-	selfPromotion := s.json(http.MethodPatch, fmt.Sprintf("/api/v1/admin/users/%d", managerID), map[string]any{
+	selfPromotion := s.json(http.MethodPatch, fmt.Sprintf("/api/internal/admin/users/%d", managerID), map[string]any{
 		"group_id": adminGroup.ID,
 	}, []*http.Cookie{managerCookie})
 	if selfPromotion.Status != http.StatusBadRequest {
 		t.Fatalf("将自己移入管理员组应返回 400, 实际 %d %s", selfPromotion.Status, string(selfPromotion.Body))
 	}
-	overprivilegedGroup := s.json(http.MethodPost, "/api/v1/admin/groups", map[string]any{
+	overprivilegedGroup := s.json(http.MethodPost, "/api/internal/admin/groups", map[string]any{
 		"name":        "越权默认组",
 		"is_default":  true,
 		"permissions": model.AllPermissions().Names(),
@@ -2267,20 +2266,20 @@ func TestAdminPermissionDelegationIsBoundToActor(t *testing.T) {
 		t.Fatalf("创建超出主体权限的默认组应返回 400, 实际 %d %s", overprivilegedGroup.Status, string(overprivilegedGroup.Body))
 	}
 
-	safeDefault := s.json(http.MethodPatch, "/api/v1/admin/settings", map[string]any{
+	safeDefault := s.json(http.MethodPatch, "/api/internal/admin/settings", map[string]any{
 		"default_group_id": settingsGroupID,
 	}, []*http.Cookie{managerCookie})
 	if safeDefault.Status != http.StatusOK {
 		t.Fatalf("设置权限子集内的默认组应成功: %d %s", safeDefault.Status, string(safeDefault.Body))
 	}
 
-	overprivilegedDefault := s.json(http.MethodPatch, "/api/v1/admin/settings", map[string]any{
+	overprivilegedDefault := s.json(http.MethodPatch, "/api/internal/admin/settings", map[string]any{
 		"default_group_id": highGroupID,
 	}, []*http.Cookie{managerCookie})
 	if overprivilegedDefault.Status != http.StatusBadRequest {
 		t.Fatalf("设置超出主体权限的默认组应返回 400, 实际 %d %s", overprivilegedDefault.Status, string(overprivilegedDefault.Body))
 	}
-	clearToMorePrivilegedFallback := s.json(http.MethodPatch, "/api/v1/admin/settings", map[string]any{
+	clearToMorePrivilegedFallback := s.json(http.MethodPatch, "/api/internal/admin/settings", map[string]any{
 		"default_group_id": "",
 	}, []*http.Cookie{managerCookie})
 	if clearToMorePrivilegedFallback.Status != http.StatusBadRequest {
@@ -2298,7 +2297,7 @@ func TestAdminPermissionDelegationIsBoundToActor(t *testing.T) {
 func TestAdminGroupPatchPreservesOmittedFields(t *testing.T) {
 	s := newServer(t)
 	cookie, _ := s.bootstrap()
-	created := s.json(http.MethodPost, "/api/v1/admin/groups", map[string]any{
+	created := s.json(http.MethodPost, "/api/internal/admin/groups", map[string]any{
 		"name":                "保留字段组",
 		"description":         "原始说明",
 		"permissions":         []string{"upload"},
@@ -2313,7 +2312,7 @@ func TestAdminGroupPatchPreservesOmittedFields(t *testing.T) {
 	}
 	groupID := int64(s.decode(created)["id"].(float64))
 
-	patched := s.json(http.MethodPatch, fmt.Sprintf("/api/v1/admin/groups/%d", groupID), map[string]any{
+	patched := s.json(http.MethodPatch, fmt.Sprintf("/api/internal/admin/groups/%d", groupID), map[string]any{
 		"name": "改名",
 	}, []*http.Cookie{cookie})
 	if patched.Status != http.StatusOK {
@@ -2330,7 +2329,7 @@ func TestAdminGroupPatchPreservesOmittedFields(t *testing.T) {
 		t.Errorf("仅更新名称不应清空其他字段: %v", group)
 	}
 
-	cleared := s.json(http.MethodPatch, fmt.Sprintf("/api/v1/admin/groups/%d", groupID), map[string]any{
+	cleared := s.json(http.MethodPatch, fmt.Sprintf("/api/internal/admin/groups/%d", groupID), map[string]any{
 		"permissions": []string{"delete_own"},
 	}, []*http.Cookie{cookie})
 	if cleared.Status != http.StatusOK {
@@ -2352,7 +2351,7 @@ func TestAdminAreaRequiresAnyAdminPermission(t *testing.T) {
 
 	newUserCookie := func(groupName, username string, permissions []string) *http.Cookie {
 		t.Helper()
-		group := s.json(http.MethodPost, "/api/v1/admin/groups", map[string]any{
+		group := s.json(http.MethodPost, "/api/internal/admin/groups", map[string]any{
 			"name":        groupName,
 			"permissions": permissions,
 		}, []*http.Cookie{adminCookie})
@@ -2360,7 +2359,7 @@ func TestAdminAreaRequiresAnyAdminPermission(t *testing.T) {
 			t.Fatalf("创建用户组 %s 失败: %d %s", groupName, group.Status, string(group.Body))
 		}
 		groupID := int64(s.decode(group)["id"].(float64))
-		created := s.json(http.MethodPost, "/api/v1/admin/users", map[string]any{
+		created := s.json(http.MethodPost, "/api/internal/admin/users", map[string]any{
 			"username": username,
 			"email":    username + "@example.com",
 			"password": "password123",
@@ -2369,7 +2368,7 @@ func TestAdminAreaRequiresAnyAdminPermission(t *testing.T) {
 		if created.Status != http.StatusCreated {
 			t.Fatalf("创建用户 %s 失败: %d %s", username, created.Status, string(created.Body))
 		}
-		login := s.json(http.MethodPost, "/api/v1/auth/login", map[string]any{
+		login := s.json(http.MethodPost, "/api/internal/auth/login", map[string]any{
 			"identifier": username + "@example.com",
 			"password":   "password123",
 		}, nil)
@@ -2388,19 +2387,19 @@ func TestAdminAreaRequiresAnyAdminPermission(t *testing.T) {
 	}
 
 	userManagerCookie := newUserCookie("仅用户管理组", "usermanager", []string{"manage_users"})
-	checkAccess(userManagerCookie, "/api/v1/admin/users", http.StatusOK)
-	checkAccess(userManagerCookie, "/api/v1/admin/stats", http.StatusOK)
-	checkAccess(userManagerCookie, "/api/v1/admin/groups", http.StatusForbidden)
-	checkAccess(userManagerCookie, "/api/v1/admin/settings", http.StatusForbidden)
-	checkAccess(userManagerCookie, "/api/v1/admin/logs", http.StatusForbidden)
+	checkAccess(userManagerCookie, "/api/internal/admin/users", http.StatusOK)
+	checkAccess(userManagerCookie, "/api/internal/admin/stats", http.StatusOK)
+	checkAccess(userManagerCookie, "/api/internal/admin/groups", http.StatusForbidden)
+	checkAccess(userManagerCookie, "/api/internal/admin/settings", http.StatusForbidden)
+	checkAccess(userManagerCookie, "/api/internal/admin/logs", http.StatusForbidden)
 
 	viewerCookie := newUserCookie("仅查看全部组", "viewall", []string{"view_all"})
-	checkAccess(viewerCookie, "/api/v1/admin/stats", http.StatusOK)
-	checkAccess(viewerCookie, "/api/v1/admin/users", http.StatusForbidden)
+	checkAccess(viewerCookie, "/api/internal/admin/stats", http.StatusOK)
+	checkAccess(viewerCookie, "/api/internal/admin/users", http.StatusForbidden)
 
 	uploaderCookie := newUserCookie("仅上传组", "uploadonly", []string{"upload"})
-	checkAccess(uploaderCookie, "/api/v1/admin/stats", http.StatusForbidden)
-	checkAccess(uploaderCookie, "/api/v1/admin/users", http.StatusForbidden)
+	checkAccess(uploaderCookie, "/api/internal/admin/stats", http.StatusForbidden)
+	checkAccess(uploaderCookie, "/api/internal/admin/users", http.StatusForbidden)
 }
 
 func TestFrontendFallback(t *testing.T) {
@@ -2416,7 +2415,7 @@ func TestFrontendFallback(t *testing.T) {
 
 func TestReferrerPolicyHeader(t *testing.T) {
 	s := newServer(t)
-	for _, path := range []string{"/api/v1/health", "/api/v1/not-found", "/reset-password"} {
+	for _, path := range []string{"/api/internal/health", "/api/internal/not-found", "/reset-password"} {
 		result := s.raw(http.MethodGet, path, nil, nil, nil)
 		if got := result.Header.Get("Referrer-Policy"); got != "no-referrer" {
 			t.Errorf("%s Referrer-Policy = %q, want no-referrer", path, got)
@@ -2429,7 +2428,7 @@ func TestJSONBodySizeLimit(t *testing.T) {
 
 	// 未认证接口也必须拒绝超大请求体, 不能先物化到内存.
 	huge := strings.Repeat("a", 4<<20)
-	result := s.json(http.MethodPost, "/api/v1/auth/login", map[string]any{
+	result := s.json(http.MethodPost, "/api/internal/auth/login", map[string]any{
 		"identifier": huge,
 		"password":   huge,
 	}, nil)
@@ -2438,12 +2437,12 @@ func TestJSONBodySizeLimit(t *testing.T) {
 	}
 
 	s.bootstrap()
-	cookie := s.json(http.MethodPost, "/api/v1/auth/login", map[string]any{
+	cookie := s.json(http.MethodPost, "/api/internal/auth/login", map[string]any{
 		"identifier": "admin@example.com",
 		"password":   "password123",
 	}, nil)
 	session := s.sessionCookie(cookie)
-	oversized := s.json(http.MethodPatch, "/api/v1/admin/settings", map[string]any{
+	oversized := s.json(http.MethodPatch, "/api/internal/admin/settings", map[string]any{
 		"site_name": strings.Repeat("b", 2<<20),
 	}, []*http.Cookie{session})
 	if oversized.Status != http.StatusBadRequest {
@@ -2498,7 +2497,7 @@ func TestCloudreveLoginEndpoints(t *testing.T) {
 	}))
 	defer cloud.Close()
 
-	login := s.json(http.MethodPost, "/api/v1/admin/policies/cloudreve/login", map[string]any{
+	login := s.json(http.MethodPost, "/api/internal/admin/policies/cloudreve/login", map[string]any{
 		"endpoint": cloud.URL,
 		"email":    "admin@example.com",
 		"password": "password123",
@@ -2511,7 +2510,7 @@ func TestCloudreveLoginEndpoints(t *testing.T) {
 		t.Fatalf("登录响应 = %v", body)
 	}
 
-	twoFactor := s.json(http.MethodPost, "/api/v1/admin/policies/cloudreve/login", map[string]any{
+	twoFactor := s.json(http.MethodPost, "/api/internal/admin/policies/cloudreve/login", map[string]any{
 		"endpoint": cloud.URL,
 		"email":    "admin@example.com",
 		"password": "need2fa",
@@ -2519,7 +2518,7 @@ func TestCloudreveLoginEndpoints(t *testing.T) {
 	if twoFactor.Status != http.StatusOK || s.decode(twoFactor)["status"] != "2fa" {
 		t.Fatalf("2FA 挑战响应 = %d %s", twoFactor.Status, string(twoFactor.Body))
 	}
-	completed := s.json(http.MethodPost, "/api/v1/admin/policies/cloudreve/login/2fa", map[string]any{
+	completed := s.json(http.MethodPost, "/api/internal/admin/policies/cloudreve/login/2fa", map[string]any{
 		"endpoint":   cloud.URL,
 		"session_id": "2fa-session",
 		"otp":        "123456",
@@ -2527,7 +2526,7 @@ func TestCloudreveLoginEndpoints(t *testing.T) {
 	if completed.Status != http.StatusOK || s.decode(completed)["refresh_token"] != "refresh-token" {
 		t.Fatalf("2FA 完成响应 = %d %s", completed.Status, string(completed.Body))
 	}
-	refreshed := s.json(http.MethodPost, "/api/v1/admin/policies/cloudreve/refresh", map[string]any{
+	refreshed := s.json(http.MethodPost, "/api/internal/admin/policies/cloudreve/refresh", map[string]any{
 		"endpoint":      cloud.URL,
 		"refresh_token": "old-refresh",
 	}, []*http.Cookie{cookie})
@@ -2546,7 +2545,7 @@ func TestRegisterEmailAllowlistAPI(t *testing.T) {
 		t.Fatalf("设置邮箱白名单失败: %v", err)
 	}
 
-	blocked := s.json(http.MethodPost, "/api/v1/auth/register", map[string]any{
+	blocked := s.json(http.MethodPost, "/api/internal/auth/register", map[string]any{
 		"username": "blocked",
 		"email":    "blocked@example.net",
 		"password": "password123",
@@ -2555,7 +2554,7 @@ func TestRegisterEmailAllowlistAPI(t *testing.T) {
 		t.Fatalf("非白名单邮箱应返回 email_not_allowed, 实际 %d %s", blocked.Status, string(blocked.Body))
 	}
 
-	allowed := s.json(http.MethodPost, "/api/v1/auth/register", map[string]any{
+	allowed := s.json(http.MethodPost, "/api/internal/auth/register", map[string]any{
 		"username": "allowed",
 		"email":    "allowed@EXAMPLE.COM",
 		"password": "password123",

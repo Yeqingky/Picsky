@@ -15,7 +15,7 @@ func TestJSONBodyLimitIsPathBased(t *testing.T) {
 
 	send := func(contentType string) (*httptest.ResponseRecorder, *countingReadCloser) {
 		counted := &countingReadCloser{reader: bytes.NewReader(payload)}
-		request := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", counted)
+		request := httptest.NewRequest(http.MethodPost, "/api/internal/auth/login", counted)
 		request.ContentLength = int64(len(payload))
 		request.Header.Set("Content-Type", contentType)
 		recorder := httptest.NewRecorder()
@@ -44,7 +44,7 @@ func TestJSONBodyLimitIsPathBased(t *testing.T) {
 
 func TestLoginRejectsFormContentType(t *testing.T) {
 	s := newServer(t)
-	result := s.raw(http.MethodPost, "/api/v1/auth/login", strings.NewReader(
+	result := s.raw(http.MethodPost, "/api/internal/auth/login", strings.NewReader(
 		`{"identifier":"csrf@example.com","password":"password123"}`,
 	), map[string]string{"Content-Type": "text/plain"}, nil)
 	if result.Status != http.StatusUnsupportedMediaType {

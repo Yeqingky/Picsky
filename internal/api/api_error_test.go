@@ -19,7 +19,7 @@ func TestFailSanitizesBackendError(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	recorder := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(recorder)
-	ctx.Request = httptest.NewRequest(http.MethodPost, "/api/v1/upload", nil)
+	ctx.Request = httptest.NewRequest(http.MethodPost, "/api/internal/upload", nil)
 	server := &Server{log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 
 	server.fail(ctx, apperr.ErrBackend.WithMessage(leaked).WithDetails(map[string]any{"endpoint": leaked}))

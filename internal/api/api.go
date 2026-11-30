@@ -47,7 +47,7 @@ func (s *Server) Register(router *gin.Engine) {
 		c.Next()
 	}, s.recoverer(), s.limitBody())
 
-	group := router.Group(s.cfg.APIPrefix)
+	group := router.Group(config.WebAPIPrefix)
 	group.GET("/health", s.health)
 	group.GET("/site", s.publicSite)
 
@@ -292,7 +292,7 @@ func (s *Server) mountFrontend(router *gin.Engine) {
 
 	router.NoRoute(func(c *gin.Context) {
 		path := c.Request.URL.Path
-		if strings.HasPrefix(path, s.cfg.APIPrefix) {
+		if strings.HasPrefix(path, config.WebAPIPrefix) {
 			c.JSON(http.StatusNotFound, apperr.ErrNotFound)
 			return
 		}
@@ -329,7 +329,7 @@ const frontendMissingPage = `<!DOCTYPE html>
 <pre style="background:#f4f4f4;padding:12px;border-radius:6px">npm install
 npm run build</pre>
 <p>然后重新构建后端 (<code>go build -o picsky ./cmd/picsky</code>) 或使用 Docker 镜像.</p>
-<p>API 已可用: <code>GET /api/v1/health</code></p>
+<p>API 已可用: <code>GET /api/internal/health</code></p>
 </body>
 </html>`
 

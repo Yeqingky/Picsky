@@ -207,7 +207,7 @@ func createTestOIDCProvider(t *testing.T, f *fixture, fake *fakeOIDCProvider, al
 
 func runTestOIDCFlow(t *testing.T, f *fixture, fake *fakeOIDCProvider, providerID int64, claims map[string]any, redirect string) (*model.User, string, error) {
 	t.Helper()
-	callback := "https://picsky.example.com/api/v1/auth/oidc/" + strconv.FormatInt(providerID, 10) + "/callback"
+	callback := "https://picsky.example.com/api/internal/auth/oidc/" + strconv.FormatInt(providerID, 10) + "/callback"
 	start, err := f.svc.Auth.BeginOIDCLogin(context.Background(), providerID, callback, redirect)
 	if err != nil {
 		return nil, "", err
@@ -241,7 +241,7 @@ func runTestOIDCFlow(t *testing.T, f *fixture, fake *fakeOIDCProvider, providerI
 
 func runTestOIDCBindFlow(t *testing.T, f *fixture, fake *fakeOIDCProvider, providerID, userID int64, claims map[string]any) (*model.User, error) {
 	t.Helper()
-	callback := "https://picsky.example.com/api/v1/auth/oidc/" + strconv.FormatInt(providerID, 10) + "/callback"
+	callback := "https://picsky.example.com/api/internal/auth/oidc/" + strconv.FormatInt(providerID, 10) + "/callback"
 	start, err := f.svc.Auth.BeginOIDCBind(context.Background(), userID, providerID, callback, "/profile")
 	if err != nil {
 		return nil, err

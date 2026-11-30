@@ -67,7 +67,6 @@ func newFixture(t *testing.T) *fixture {
 		DBDriver:          "sqlite",
 		DBDSN:             filepath.Join(dir, "test.db"),
 		Listen:            "127.0.0.1:0",
-		APIPrefix:         "/api/v1",
 		TempDir:           filepath.Join(dir, "tmp"),
 		UploadMemoryLimit: 1 << 20,
 		LogLevel:          "error",

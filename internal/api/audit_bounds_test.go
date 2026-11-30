@@ -13,7 +13,7 @@ import (
 func TestOversizedLoginEmailIsRejectedWithoutAudit(t *testing.T) {
 	s := newServer(t)
 	email := strings.Repeat("a", 300) + "@example.com"
-	result := s.json(http.MethodPost, "/api/v1/auth/login", map[string]any{
+	result := s.json(http.MethodPost, "/api/internal/auth/login", map[string]any{
 		"identifier": email,
 		"password":   "password123",
 	}, nil)
@@ -38,7 +38,7 @@ func TestUploadAuditTruncatesFilename(t *testing.T) {
 	cookie, _ := s.bootstrap()
 	filename := strings.Repeat("a", 300) + ".png"
 
-	uploaded := s.upload("/api/v1/upload", filename, pngContent(t, 41), map[string]string{}, map[string]string{}, []*http.Cookie{cookie})
+	uploaded := s.upload("/api/internal/upload", filename, pngContent(t, 41), map[string]string{}, map[string]string{}, []*http.Cookie{cookie})
 	if uploaded.Status != http.StatusCreated {
 		t.Fatalf("上传失败: %d %s", uploaded.Status, string(uploaded.Body))
 	}

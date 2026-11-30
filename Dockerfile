@@ -45,11 +45,10 @@ ENV PICSKY_LISTEN=0.0.0.0:5214 \
     PICSKY_DB_DRIVER=sqlite \
     PICSKY_DB_DSN=/data/picsky.db \
     PICSKY_TEMP_DIR=/data/tmp \
-    PICSKY_API_PREFIX=/api/v1 \
     PICSKY_UPLOAD_MEMORY_LIMIT=8388608 \
     PICSKY_LOG_LEVEL=info
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD wget -qO- http://127.0.0.1:5214/api/v1/health || exit 1
+    CMD wget -qO- http://127.0.0.1:5214/api/internal/health || exit 1
 
 ENTRYPOINT ["/usr/local/bin/picsky"]
