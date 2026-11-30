@@ -15,7 +15,7 @@ import (
 )
 
 // schemaVersion 是当前迁移版本, 每次结构变更递增并追加一个迁移函数.
-const schemaVersion = 18
+const schemaVersion = 20
 
 // SchemaMigration 记录已应用的迁移版本.
 type SchemaMigration struct {
@@ -247,6 +247,14 @@ var steps = map[int]func(*gorm.DB) error{
 		return db.Model(&model.Group{}).
 			Where("(permissions & ?) = ?", legacyManageKeys, legacyManageKeys).
 			Update("permissions", gorm.Expr("permissions - ?", legacyManageKeys)).Error
+	},
+	19: func(db *gorm.DB) error {
+		// OpenAPI 访问密钥表.
+		return db.AutoMigrate(&model.APIKey{})
+	},
+	20: func(db *gorm.DB) error {
+		// 密钥权限范围 (存储驱动 / 上传).
+		return db.AutoMigrate(&model.APIKey{})
 	},
 }
 

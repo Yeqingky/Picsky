@@ -165,6 +165,40 @@ type Image struct {
 	CreatedAt        time.Time `gorm:"not null;index:idx_images_user_kind_created,priority:3" json:"created_at"`
 }
 
+// API 密钥权限位.
+const (
+	APIKeyScopeDrivers int64 = 1 << 0
+	APIKeyScopeUpload  int64 = 1 << 1
+)
+
+// APIKey 是 OpenAPI 访问密钥; 仅保存 HMAC 散列.
+type APIKey struct {
+	ID         int64      `gorm:"primaryKey;autoIncrement" json:"id"`
+	UserID     int64      `gorm:"not null;index" json:"user_id"`
+	Name       string     `gorm:"size:64;not null" json:"name"`
+	KeyHash    string     `gorm:"size:64;not null;uniqueIndex" json:"-"`
+	Scopes     int64      `gorm:"not null;default:0" json:"-"`
+	LastUsedAt *time.Time `json:"last_used_at"`
+	CreatedAt  time.Time  `gorm:"not null" json:"created_at"`
+}
+
+// HasScope 判断密钥是否具备指定权限.
+func (k *APIKey) HasScope(scope int64) bool {
+	return k != nil && k.Scopes&scope == scope
+}
+
+// APIKeyScopeNames 返回密钥权限名称.
+func APIKeyScopeNames(scopes int64) []string {
+	names := make([]string, 0, 2)
+	if scopes&APIKeyScopeDrivers != 0 {
+		names = append(names, "drivers")
+	}
+	if scopes&APIKeyScopeUpload != 0 {
+		names = append(names, "upload")
+	}
+	return names
+}
+
 // AuditLog 是审计日志; detail 为 JSON 摘要, 不写凭据.
 type AuditLog struct {
 	ID         int64     `gorm:"primaryKey;autoIncrement" json:"id"`
@@ -269,6 +303,7 @@ func AllModels() []any {
 		&PolicyURL{},
 		&User{},
 		&Image{},
+		&APIKey{},
 		&AuditLog{},
 		&Setting{},
 		&MaintenanceTask{},

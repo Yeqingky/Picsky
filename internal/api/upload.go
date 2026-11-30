@@ -12,8 +12,17 @@ import (
 	"github.com/yeqingky/Picsky/internal/service"
 )
 
-// upload 处理 multipart 上传.
+// upload 处理网页 multipart 上传.
 func (s *Server) upload(c *gin.Context) {
+	s.handleUpload(c, model.SourceWeb)
+}
+
+// openAPIUpload 处理 OpenAPI multipart 上传.
+func (s *Server) openAPIUpload(c *gin.Context) {
+	s.handleUpload(c, model.SourceAPI)
+}
+
+func (s *Server) handleUpload(c *gin.Context, source string) {
 	principal := middleware.Principal(c)
 	permit, err := s.svc.Upload.Preflight(principal)
 	if err != nil {
@@ -41,7 +50,7 @@ func (s *Server) upload(c *gin.Context) {
 		Principal: principal,
 		PolicyID:  policyID,
 		Spooled:   result.Spooled,
-		Source:    model.SourceWeb,
+		Source:    source,
 		ClientIP:  clientIP(c),
 		UserAgent: userAgent(c),
 		Permit:    permit,

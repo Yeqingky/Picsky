@@ -1,5 +1,28 @@
-/* 个人设置页文案 */
+/* API 密钥页与个人设置页文案 */
 export const account = {
+  keys: {
+    description: 'API 密钥用于 OpenAPI (/api/v1), 通过 X-API-Key 请求头认证',
+    create: '新建密钥',
+    createTitle: '新建 API 密钥',
+    createSubmit: '创建',
+    creating: '创建中...',
+    name: '名称',
+    nameRequired: '请填写密钥名称',
+    permissions: '权限',
+    driversPermission: '列出存储驱动',
+    uploadPermission: '上传',
+    createdAt: '创建时间',
+    lastUsedAt: '最近使用',
+    delete: '删除',
+    deleteSuccess: '密钥已删除',
+    created: '密钥已创建',
+    createdTitle: '请保存密钥',
+    keyWarning: '密钥仅显示一次, 关闭后无法再次查看, 请立即复制保存.',
+    done: '我已保存',
+    emptyTitle: '还没有 API 密钥',
+    emptyDescription: '创建密钥后即可通过 X-API-Key 调用 OpenAPI.',
+  },
+
   profile: {
     description: '账号信息, 密码, 两步验证与偏好',
     accountSection: '账号信息',

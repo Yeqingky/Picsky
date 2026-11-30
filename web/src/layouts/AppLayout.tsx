@@ -7,6 +7,7 @@ import {
   Gauge,
   HardDrive,
   History,
+  KeyRound,
   Images,
   LayoutDashboard,
   LogOut,
@@ -75,6 +76,12 @@ function buildNavItems(permissions: readonly string[]): NavItem[] {
       labelKey: 'nav.gallery',
       path: '/gallery',
       icon: <Images className={ICON_CLASS} />,
+    },
+    {
+      key: 'keys',
+      labelKey: 'nav.keys',
+      path: '/keys',
+      icon: <KeyRound className={ICON_CLASS} />,
     },
     {
       key: 'profile',

@@ -3,10 +3,16 @@
 ## 移除
 
 - 移除 Lsky Pro v1 兼容层: 删除 `internal/lsky` 包与 `/lsky/api/v1/*` 路由, 移除 `PICSKY_LSKY_COMPAT_ENABLED` / `PICSKY_LSKY_COMPAT_PREFIX` 配置项, 前端开发代理及相关文档; 原生 API 不受影响.
+- 删除 `docs/` 开发前设计草图目录.
 
 ## 变更
 
 - 网页 API 迁移到固定的 `/api/internal` 前缀, 仅接受会话 Cookie 认证.
+
+## 新增
+
+- 新增 OpenAPI: `GET /api/v1/drivers` 列出存储驱动, `POST /api/v1/upload` 上传图片; 使用 `X-API-Key` 请求头认证, 上传记录来源为 `api`.
+- 网页 API 新增 API 密钥管理 (`/api/internal/keys`) 与 WebUI API 密钥页; 密钥权限仅 "列出存储驱动" (固定) 与 "上传" (默认开启, 可关闭), 明文仅创建时返回一次; 迁移版本 19-20 新增 `api_keys` 表与权限范围列.
 
 # v0.6.4
 

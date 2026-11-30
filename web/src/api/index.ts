@@ -3,6 +3,7 @@ export { api, ApiError, setErrorNotifier, setUnauthorizedHandler } from './clien
 export { authApi } from './auth';
 export { siteApi } from './site';
 export { imagesApi, policiesApi } from './images';
+export { keysApi } from './keys';
 export { uploadApi } from './upload';
 export {
   adminGroupsApi,

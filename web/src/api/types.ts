@@ -279,6 +279,23 @@ export interface PolicyCatalog {
   items: PolicySummary[];
 }
 
+/* ------------------------------------------------------------ API 密钥 */
+
+export interface ApiKeyRecord {
+  id: number;
+  name: string;
+  permissions: string[];
+  last_used_at: string | null;
+  created_at: string;
+}
+
+export type ApiKeyCreated = ApiKeyRecord & { key: string };
+
+export interface ApiKeyCreateRequest {
+  name: string;
+  upload: boolean;
+}
+
 /* ------------------------------------------------------------------ 管理 */
 
 /** 账号状态: 0 正常, 1 未验证, 2 封禁 */

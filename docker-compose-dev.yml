@@ -13,7 +13,7 @@
 # `_` 前缀使 Go 工具链忽略该目录, 仓库内 go build ./... / go test ./... 不受影响;
 # 官方镜像以 root 启动时会自动创建并 chown 该目录, 无需手工处理).
 #
-# 纯本机开发 (不经过容器, 默认 SQLite) 的命令见 README 与 docs/tech-stack.md 第 6 节:
+# 纯本机开发 (不经过容器, 默认 SQLite) 的命令见 README:
 #   go run ./cmd/picsky          # 后端
 #   cd web && npm run dev        # 前端 (代理 /api 到 127.0.0.1:5214)
 

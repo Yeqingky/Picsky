@@ -82,6 +82,9 @@ func (s *Server) Register(router *gin.Engine) {
 	user.DELETE("/images/:id", s.deleteImage)
 	user.POST("/images/batch-delete", s.batchDeleteImages)
 	user.GET("/policies", s.userPolicies)
+	user.GET("/keys", s.listKeys)
+	user.POST("/keys", s.createKey)
+	user.DELETE("/keys/:id", s.deleteKey)
 
 	admin := group.Group("/admin", s.auth.Required(), s.requireAdminArea())
 	admin.GET("/stats", s.adminStats)
@@ -138,6 +141,10 @@ func (s *Server) Register(router *gin.Engine) {
 
 	logs := admin.Group("/logs", middleware.Require(model.PermViewLogs))
 	logs.GET("", s.adminListLogs)
+
+	open := router.Group(config.OpenAPIPrefix, s.auth.APIKeyRequired())
+	open.GET("/drivers", middleware.RequireAPIKeyScope(model.APIKeyScopeDrivers), s.openAPIDrivers)
+	open.POST("/upload", middleware.RequireAPIKeyScope(model.APIKeyScopeUpload), s.openAPIUpload)
 
 	s.mountFrontend(router)
 }
@@ -292,7 +299,7 @@ func (s *Server) mountFrontend(router *gin.Engine) {
 
 	router.NoRoute(func(c *gin.Context) {
 		path := c.Request.URL.Path
-		if strings.HasPrefix(path, config.WebAPIPrefix) {
+		if strings.HasPrefix(path, config.WebAPIPrefix) || strings.HasPrefix(path, config.OpenAPIPrefix) {
 			c.JSON(http.StatusNotFound, apperr.ErrNotFound)
 			return
 		}

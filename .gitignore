@@ -15,9 +15,6 @@ internal/web/build/*
 *.db-shm
 *.db-wal
 
-# 本地文档 (仅在本地维护, 不进入版本库)
-/docs/
-
 # 本地配置
 .env
 .env.local

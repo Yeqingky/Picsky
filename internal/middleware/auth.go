@@ -26,6 +26,9 @@ func NewAuth(svc *service.Services) *Auth {
 	return &Auth{svc: svc}
 }
 
+// APIKeyHeader 是 OpenAPI 的密钥请求头.
+const APIKeyHeader = "X-API-Key"
+
 // Resolve 解析会话 cookie; 未携带凭据时返回 nil, nil.
 func (a *Auth) Resolve(c *gin.Context) (*service.Principal, error) {
 	if cookie, err := c.Cookie(SessionCookieName); err == nil && strings.TrimSpace(cookie) != "" {
@@ -51,6 +54,65 @@ func (a *Auth) Required() gin.HandlerFunc {
 			return
 		}
 		SetPrincipal(c, principal)
+		c.Next()
+	}
+}
+
+// APIKeyRequired 要求 X-API-Key 认证; 不接受会话 Cookie.
+func (a *Auth) APIKeyRequired() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		token := strings.TrimSpace(c.GetHeader(APIKeyHeader))
+		if token == "" {
+			c.AbortWithStatusJSON(apperr.ErrUnauthorized.Status, apperr.ErrUnauthorized)
+			return
+		}
+		key, err := a.svc.APIKeys.Authenticate(token)
+		if err != nil {
+			apiErr := apperr.From(err)
+			c.AbortWithStatusJSON(apiErr.Status, apiErr)
+			return
+		}
+		principal, err := a.svc.Auth.PrincipalFor(key.UserID)
+		if err != nil {
+			apiErr := apperr.From(err)
+			c.AbortWithStatusJSON(apiErr.Status, apiErr)
+			return
+		}
+		SetPrincipal(c, principal)
+		SetAPIKey(c, key)
+		c.Next()
+	}
+}
+
+const apiKeyContextKey = "picsky.api_key"
+
+// SetAPIKey 把密钥记录写入上下文.
+func SetAPIKey(c *gin.Context, key *model.APIKey) {
+	c.Set(apiKeyContextKey, key)
+}
+
+// APIKeyFromContext 读取上下文中的密钥记录.
+func APIKeyFromContext(c *gin.Context) *model.APIKey {
+	value, exists := c.Get(apiKeyContextKey)
+	if !exists {
+		return nil
+	}
+	key, ok := value.(*model.APIKey)
+	if !ok {
+		return nil
+	}
+	return key
+}
+
+// RequireAPIKeyScope 要求密钥具备指定权限.
+func RequireAPIKeyScope(scope int64) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		key := APIKeyFromContext(c)
+		if !key.HasScope(scope) {
+			c.AbortWithStatusJSON(apperr.ErrForbidden.Status, apperr.ErrForbidden.
+				WithMessage("API 密钥不具备该权限"))
+			return
+		}
 		c.Next()
 	}
 }

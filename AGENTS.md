@@ -9,10 +9,14 @@ Picsky 是运行在服务器上的图片上传中间层与管理系统, 通过 W
 
 ## 不可违背的约束
 
-1. 不新增图片本地存储能力
+1. 接口与鉴权分离
+   - 网页 API 固定使用 `/api/internal`, 仅接受会话 Cookie; OpenAPI 固定使用 `/api/v1`, 仅接受 `X-API-Key` 请求头.
+   - 两套接口共用同一套业务 service 层, 不得复制业务逻辑或维护两套实现.
+   - API 密钥只能在网页 API 中管理; 密钥权限仅 `drivers` (固定授予) 与 `upload` (创建时默认授予, 可取消).
+2. 不新增图片本地存储能力
    - 禁止引入本地文件系统存储驱动.
    - 临时缓冲文件只允许存在于上传处理期间, 必须在处理结束后删除.
-2. 不新增公开访问能力
+3. 不新增公开访问能力
    - 禁止添加公开的图片内容路由或匿名数据接口.
    - 除健康检查, 登录与注册外, 所有接口必须认证.
    - 禁止为图片内容做代理或转发 (含图库预览与缩略图), 前端一律直连分发域名.
@@ -58,15 +62,7 @@ Picsky/
 |       |-- lib/utils.ts    类名合并 (cn)
 |       |-- index.css       全局样式与设计令牌 (语义颜色, 圆角, 骨架扫光)
 |       `-- theme/          主题模式 (light / dark / system)
-`-- docs/           项目文档, 设计的事实来源
 ```
-
-## 文档同步规则
-
-- 表结构, 接口, 配置项, 权限位, 环境变量发生变化时, 必须同步更新 `docs/` 下对应文档.
-- 新增文档必须登记到 `README.md` 的文档索引.
-- 未定稿事项记录在 `docs/open-questions.md`; 确认后并入正式设计文档并从清单移除.
-- 文档语言为中文, 使用半角标点; 命令, 路径, 字段名按原文保留.
 
 ## 开发约定
 
@@ -120,7 +116,7 @@ Picsky/
 - OIDC 回调地址由 `site_url` 与 API 前缀生成, 不使用请求 Host; `site_url` 为空时拒绝发起登录; 删除提供方时同步删除身份绑定, 删除用户时清理 `oidc_identities`; 登录页与注册页的第三方登录按钮组只在存在已启用提供方时显示, 每个按钮使用提供方图标与 "使用 <名称> 登录" 文案.
 - 个人设置提供第三方账号绑定与解绑, 仅接受会话登录; 每个提供方最多绑定一个第三方账号; 没有本地密码且仅剩一个绑定关系时禁止解绑; 绑定入口只对已启用提供方显示, 绑定与解绑均写入审计.
 - 维护任务 (队列) 必须幂等可重试, 已完成任务可手动重跑, 不得绕过权限与能力降级; 外部对象删除成功与失败都必须写入维护队列, 驱动必须校验删除响应; 失败的对象删除任务保留为 `failed`, 不自动重试也不自动清理, 必须由管理员手动重试或删除, 重试成功后释放 `{seq}`; 手动策略扫描必须立即创建任务并返回任务 ID, 由后台队列列举并持久化对象清单后读取解析, 前端通过任务状态接口查询状态; WebDAV 与 FTP 只是内部存储通道, 不得对外暴露.
-- 内置用户组 (`管理员` / `只读`, 由 `groups.is_system` 标记) 的权限位固定, 不可删除, 不可设为默认组; 调整组规则时同步更新 `docs/permissions.md`.
+- 内置用户组 (`管理员` / `只读`, 由 `groups.is_system` 标记) 的权限位固定, 不可删除, 不可设为默认组.
 - 删除用户组时必须同时检查 `users.group_id` 与 `users.restore_group_id`, 避免验证或解封后恢复到已删除的用户组.
 - 后台区域入口按任一管理权限位判定 (`view_all`, `delete_all`, `manage_policies`, `manage_users`, `manage_groups`, `manage_settings`, `view_logs`), 各管理接口仍按自身权限位校验; `/admin/stats` 只要求后台入口.
 - 用户组权限委派必须是调用者当前有效权限的子集; 创建用户/改组, 创建/更新用户组与设置新用户默认组都校验此约束. 管理员更新或删除用户前也校验目标用户实际权限组, 未验证/封禁账号按 `restore_group_id` 判定, 超出调用者权限返回 403.
@@ -128,7 +124,7 @@ Picsky/
 - 前端样式只使用 Tailwind CSS v4 与 `src/index.css` 的语义令牌 (`background`, `card`, `muted`, `primary`, `destructive`, `success`, `warning`, `info`, `border`, `ring`, `chart-*`), 禁止硬编码色值与 CSS-in-JS.
 - 系统设置表单控件按字段内容限宽; 人机验证关闭时隐藏配置字段, 服务地址仅在选择 Cap 时显示; 注册邮箱白名单按完整域名精确匹配, 留空时不限制; 列表输入复用 `TagsInput`.
 - 保存系统设置时, SMTP 服务器, 端口或加密方式, 以及人机验证提供方或服务地址发生变化且未同时提交对应密钥时, 必须清空旧密钥; 端点未变化时不得误清空.
-- 组件层是 shadcn/ui: 新增基元用 `npx shadcn@latest add <name>` (写入 `src/components/ui/`), 业务组件放 `src/components/`; 禁止 MUI, Emotion 与 CSS-in-JS; 在成熟专用库明显优于自研且已登记到 `docs/tech-stack.md` 时可以引入其他组件库 (当前: 图片查看使用 `photoswipe`), 图标统一 lucide-react, 全局提示统一 sonner 并挂在顶部居中; 业务代码从 `web/src/lib/toast.ts` 调用 (成功 3 秒, 信息 4 秒, 警告与错误 5 秒), 不直接 import sonner; 每类通知用语义令牌着色 (成功 `--success`, 信息 `--info`, 警告 `--warning`, 错误 `--destructive`), 规则写在 `web/src/index.css` 顶层 (不能放进 `@layer`, 否则被 sonner 运行时样式覆盖).
+- 组件层是 shadcn/ui: 新增基元用 `npx shadcn@latest add <name>` (写入 `src/components/ui/`), 业务组件放 `src/components/`; 禁止 MUI, Emotion 与 CSS-in-JS; 在成熟专用库明显优于自研时可以引入其他组件库 (当前: 图片查看使用 `photoswipe`), 图标统一 lucide-react, 全局提示统一 sonner 并挂在顶部居中; 业务代码从 `web/src/lib/toast.ts` 调用 (成功 3 秒, 信息 4 秒, 警告与错误 5 秒), 不直接 import sonner; 每类通知用语义令牌着色 (成功 `--success`, 信息 `--info`, 警告 `--warning`, 错误 `--destructive`), 规则写在 `web/src/index.css` 顶层 (不能放进 `@layer`, 否则被 sonner 运行时样式覆盖).
 - 表格统一用 `src/components/DataTable.tsx`, 日期选择统一用 `src/components/DatePicker.tsx`, 空/错状态统一用 `src/components/States.tsx`; 需要新交互时先扩展这些共享组件.
 - 加载骨架必须贴合实际页面结构; 表格首屏与局部刷新复用 `DataTable` 的列定义, 表头和行高, 瀑布流骨架复用 `MasonryGrid` 排布; 已知页面不得用通用表单/卡片骨架替代真实布局.
 - 移动端与低高度视口下的对话框最大高度为 `100dvh - 2rem`, 内容超出时在弹窗内纵向滚动, 不得裁切表单或底部操作按钮.
@@ -155,7 +151,7 @@ Picsky/
 - 复制 HTML 格式时必须对 URL 与文件名执行 HTML 属性上下文转义; 其他复制格式保持各自的原始格式.
 - 个人设置账户信息按昵称, 用户名, 邮箱, 用户组, 配额排列, 配额显示在账户信息卡中; 昵称标签, 输入框和保存按钮保持同行; 昵称与密码输入限宽.
 - 桌面侧栏占位宽度必须与固定侧栏共用 `DRAWER_WIDTH`; 侧栏标题行在定高容器内绘制下边框, 与顶栏下边框共线.
-- 前端验证顺序: `npm run typecheck` -> `npm run lint` -> `npm run format:check` -> `npm run build`; 代码逻辑变更后必须同步更新 `docs/webui.md` 与 `docs/tech-stack.md` 的对应描述.
+- 前端验证顺序: `npm run typecheck` -> `npm run lint` -> `npm run format:check` -> `npm run build`.
 
 ## 构建与运行
 
@@ -197,4 +193,4 @@ docker compose -f docker-compose-dev.yml up -d --build   # 开发: 本地构建
 
 生产编排使用 `ghcr.io/yeqingky/picsky:latest` 与 `postgres:18-alpine`, 宿主端口绑定 `127.0.0.1:5214:5214`, PostgreSQL 数据目录为 `./postgres_data`; 开发编排使用本地应用镜像与 `postgres:18-alpine`, 端口为 `5214:5214`, PostgreSQL 数据目录为 `./data/postgres`. 两者将应用数据挂载到 `./data`; `.env.example` 中 PostgreSQL 默认密码为 `picsky`, 实际部署前必须更换. 默认使用 PostgreSQL, 设置 `PICSKY_DB_DRIVER=sqlite` 与 `PICSKY_DB_DSN=/data/picsky.db` 可切回单文件 SQLite.
 
-运行要求: `PICSKY_SECRET_KEY` 必填 (32 字节 base64); 其余环境变量见 `docs/tech-stack.md` 第 7 节与 `.env.example`.
+运行要求: `PICSKY_SECRET_KEY` 必填 (32 字节 base64); 其余环境变量见 `.env.example`.
