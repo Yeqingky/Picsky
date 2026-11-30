@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -24,6 +25,9 @@ type Settings struct {
 	Shortcut      string    `json:"shortcut"`
 	Autostart     bool      `json:"autostart"`
 }
+
+// defaultPolicyLabel 是策略下拉框中 "跟随服务端默认" 的选项.
+const defaultPolicyLabel = "默认策略"
 
 func defaultSettings() Settings {
 	return Settings{
@@ -107,6 +111,8 @@ func loadSettings(path string) Settings {
 	settings := defaultSettings()
 	raw, err := os.ReadFile(path)
 	if err == nil {
+		// 手工编辑的配置文件可能带 UTF-8 BOM, 解析前去掉.
+		raw = bytes.TrimPrefix(raw, []byte{0xEF, 0xBB, 0xBF})
 		_ = json.Unmarshal(raw, &settings)
 	}
 	settings.normalize()

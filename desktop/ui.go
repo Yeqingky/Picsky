@@ -2,9 +2,7 @@ package main
 
 import (
 	"fmt"
-	"time"
 
-	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -27,7 +25,6 @@ func (a *app) view(c *ui.Context) {
 					a.settings.Profiles = append(a.settings.Profiles, Profile{Name: fmt.Sprintf("配置 %d", index)})
 					a.settings.ActiveProfile = len(a.settings.Profiles) - 1
 					a.syncProfileFields()
-					a.drivers = nil
 					a.win.Invalidate()
 				}
 				if ui.Button(c, "删除").Disabled(len(a.settings.Profiles) <= 1).Clicked() {
@@ -36,14 +33,22 @@ func (a *app) view(c *ui.Context) {
 					if a.settings.ActiveProfile >= len(a.settings.Profiles) {
 						a.settings.ActiveProfile = len(a.settings.Profiles) - 1
 					}
+					a.policies = map[int][]PolicyInfo{}
+					a.policiesBusy = map[int]bool{}
+					a.policiesErr = map[int]string{}
 					a.syncProfileFields()
+					a.loadAllPolicies()
 					a.win.Invalidate()
 				}
 			})
 			if chosen := a.profileIndex(a.profileChoice); chosen >= 0 && chosen != a.settings.ActiveProfile {
 				a.settings.ActiveProfile = chosen
 				a.syncProfileFields()
+				a.persist()
 				a.win.Invalidate()
+				if len(a.policies[chosen]) == 0 {
+					a.loadPolicies(chosen)
+				}
 			}
 
 			profile := &a.settings.Profiles[a.settings.ActiveProfile]
@@ -55,8 +60,34 @@ func (a *app) view(c *ui.Context) {
 			ui.TextInput(c, &profile.BaseURL).Placeholder("https://picsky.example.com").FillWidth()
 			ui.Text(c, "API Key").FontSize(12).TextColor(t.TextMuted)
 			ui.TextInput(c, &profile.APIKey).Placeholder("pk_...").Password().FillWidth()
-			ui.Text(c, "存储策略 ID（可选）").FontSize(12).TextColor(t.TextMuted)
-			ui.TextInput(c, &a.policyText).Placeholder("留空使用默认策略").FillWidth()
+			index := a.settings.ActiveProfile
+			ui.Text(c, "存储策略").FontSize(12).TextColor(t.TextMuted)
+			options := a.policyOptions(index)
+			if len(a.policies[index]) == 0 && !a.policiesBusy[index] && a.policiesErr[index] == "" {
+				a.refreshPolicies(index)
+			}
+			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+				choice := a.policyChoice
+				if choice == "" {
+					choice = defaultPolicyLabel
+				}
+				selected := ui.Select(c, &choice, options).Grow(1)
+				if selected.Changed() {
+					a.setPolicyByLabel(choice)
+				}
+				label := "刷新"
+				if a.policiesBusy[index] {
+					label = "刷新中..."
+				}
+				if ui.Button(c, label).Disabled(a.policiesBusy[index]).Clicked() {
+					a.refreshPolicies(index)
+				}
+			})
+			if err := a.policiesErr[index]; err != "" {
+				ui.Text(c, "读取失败: "+err).FontSize(12).TextColor(t.Danger)
+			} else if len(a.policies[index]) == 0 {
+				ui.Text(c, "正在读取可用存储策略…").FontSize(12).TextColor(t.TextMuted)
+			}
 
 			ui.Text(c, "行为").FontSize(16).Bold()
 			ui.Checkbox(c, &a.settings.AutoUpload, "自动监听剪贴板并上传")
@@ -93,6 +124,9 @@ func (a *app) view(c *ui.Context) {
 				a.beginRecording()
 			}
 			ui.Checkbox(c, &a.settings.Autostart, "登录 Windows 后自动启动")
+			if a.status.ShortcutErr != "" {
+				ui.Text(c, "快捷键: "+a.status.ShortcutErr).FontSize(12).TextColor(t.Danger)
+			}
 			ui.Row(c).Gap(8).Children(func() {
 				if ui.PrimaryButton(c, "保存配置").Clicked() {
 					a.save()
@@ -102,52 +136,16 @@ func (a *app) view(c *ui.Context) {
 				}
 			})
 
-			ui.Text(c, "状态").FontSize(16).Bold()
-			ui.Textf(c, "监听: %s    忙碌: %s",
-				map[bool]string{true: "已开启", false: "未开启"}[a.settings.AutoUpload],
-				map[bool]string{true: "是", false: "否"}[a.status.Busy],
-			).FontSize(12).TextColor(t.TextMuted)
-			ui.Textf(c, "最近上传: %s", formatTime(a.status.LastUploadAt)).FontSize(12).TextColor(t.TextMuted)
-			if a.status.LastURL != "" {
-				ui.Text(c, a.status.LastURL).FontSize(12).TextColor(t.TextMuted)
-				if ui.Button(c, "复制直链").Clicked() {
-					mygo.Clipboard.WriteText(a.status.LastURL)
-					a.message, a.messageOK = "已复制直链", true
-				}
-			}
-			if a.status.LastError != "" {
-				ui.Text(c, "错误: "+a.status.LastError).FontSize(12).TextColor(t.Danger)
-			}
-			if a.status.ShortcutErr != "" {
-				ui.Text(c, "快捷键: "+a.status.ShortcutErr).FontSize(12).TextColor(t.Danger)
-			}
-
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "可用存储驱动").FontSize(16).Bold().Grow(1)
-				label := "读取"
-				if a.driversBusy {
-					label = "读取中..."
-				}
-				if ui.Button(c, label).Disabled(a.driversBusy).Clicked() {
-					a.fetchDrivers()
-				}
-			})
-			if a.driversErr != "" {
-				ui.Text(c, "读取失败: "+a.driversErr).FontSize(12).TextColor(t.Danger)
-			} else if len(a.drivers) == 0 {
-				ui.Text(c, "读取当前配置的驱动清单").FontSize(12).TextColor(t.TextMuted)
-			} else {
-				for _, driver := range a.drivers {
-					ui.Textf(c, "%s (%s)", driver.Label, driver.Type).FontSize(12)
-				}
-			}
-
-			if a.message != "" {
-				color := t.Danger
+			if a.message != "" && a.message != a.toastShown {
+				kind := "error"
 				if a.messageOK {
-					color = t.Success
+					kind = "success"
 				}
-				ui.Text(c, a.message).FontSize(13).TextColor(color)
+				c.AddToast(ui.Toast{Title: a.message, Type: kind})
+				a.toastShown = a.message
+			}
+			if a.message == "" {
+				a.toastShown = ""
 			}
 		})
 	})
@@ -162,31 +160,33 @@ func (a *app) profileIndex(name string) int {
 	return -1
 }
 
-func (a *app) fetchDrivers() {
-	if a.driversBusy {
+// refreshPolicies 读取指定配置可用的存储策略.
+func (a *app) refreshPolicies(index int) {
+	if a.policiesBusy[index] || index >= len(a.settings.Profiles) {
 		return
 	}
-	profile := a.settings.active()
-	a.driversBusy = true
-	a.driversErr = ""
+	if a.policies == nil {
+		a.policies = map[int][]PolicyInfo{}
+		a.policiesBusy = map[int]bool{}
+		a.policiesErr = map[int]string{}
+	}
+	profile := a.settings.Profiles[index]
+	a.policiesBusy[index] = true
+	a.policiesErr[index] = ""
 	a.win.Invalidate()
 	go func() {
-		drivers, err := fetchDrivers(profile)
+		policies, err := fetchPolicies(profile)
 		a.win.Update(func() {
-			a.driversBusy = false
+			a.policiesBusy[index] = false
 			if err != nil {
-				a.driversErr = err.Error()
+				a.policiesErr[index] = err.Error()
 				return
 			}
-			a.drivers = drivers
-			a.driversErr = ""
+			a.policies[index] = policies
+			a.policiesErr[index] = ""
+			if index == a.settings.ActiveProfile {
+				a.syncProfileFields()
+			}
 		})
 	}()
-}
-
-func formatTime(millis int64) string {
-	if millis <= 0 {
-		return "-"
-	}
-	return time.UnixMilli(millis).Format("2006-01-02 15:04:05")
 }

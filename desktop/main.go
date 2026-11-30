@@ -7,7 +7,6 @@ import (
 	"image/png"
 	"log"
 	"os"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -36,11 +35,12 @@ type app struct {
 	status        Status
 	message       string
 	messageOK     bool
-	policyText    string
+	toastShown    string
 	profileChoice string
-	drivers       []DriverInfo
-	driversBusy   bool
-	driversErr    string
+	policyChoice  string
+	policies      map[int][]PolicyInfo
+	policiesBusy  map[int]bool
+	policiesErr   map[int]string
 	worker        atomic.Pointer[Settings]
 	busy          atomic.Bool
 	registered    string
@@ -53,9 +53,12 @@ func newApp() *app {
 	path := configPath()
 	_, statErr := os.Stat(path)
 	a := &app{
-		settings:   loadSettings(path),
-		configPath: path,
-		firstRun:   os.IsNotExist(statErr),
+		settings:     loadSettings(path),
+		configPath:   path,
+		firstRun:     os.IsNotExist(statErr),
+		policies:     map[int][]PolicyInfo{},
+		policiesBusy: map[int]bool{},
+		policiesErr:  map[int]string{},
 	}
 	a.syncProfileFields()
 	settings := a.settings.clone()
@@ -66,11 +69,55 @@ func newApp() *app {
 func (a *app) syncProfileFields() {
 	profile := a.settings.active()
 	a.profileChoice = profile.Name
+	a.policyChoice = policyLabel(profile, a.policies[a.settings.ActiveProfile])
+}
+
+// policyLabel 返回配置当前策略在下拉框中的文案.
+func policyLabel(profile Profile, policies []PolicyInfo) string {
 	if profile.PolicyID == nil {
-		a.policyText = ""
-	} else {
-		a.policyText = fmt.Sprintf("%d", *profile.PolicyID)
+		return defaultPolicyLabel
 	}
+	for _, policy := range policies {
+		if policy.ID == *profile.PolicyID {
+			return policyDisplayName(policy)
+		}
+	}
+	return fmt.Sprintf("策略 #%d", *profile.PolicyID)
+}
+
+func policyDisplayName(policy PolicyInfo) string {
+	if policy.DriverLabel != "" {
+		return fmt.Sprintf("%s (%s)", policy.Name, policy.DriverLabel)
+	}
+	return policy.Name
+}
+
+// setPolicyByLabel 按显示文案切换当前配置的存储策略.
+func (a *app) setPolicyByLabel(label string) {
+	index := a.settings.ActiveProfile
+	profile := &a.settings.Profiles[index]
+	if label == defaultPolicyLabel {
+		profile.PolicyID = nil
+	} else {
+		for _, policy := range a.policies[index] {
+			if policyDisplayName(policy) == label {
+				id := policy.ID
+				profile.PolicyID = &id
+				break
+			}
+		}
+	}
+	a.persist()
+	a.win.Invalidate()
+}
+
+// policyOptions 返回当前配置的策略下拉选项.
+func (a *app) policyOptions(index int) []string {
+	options := []string{defaultPolicyLabel}
+	for _, policy := range a.policies[index] {
+		options = append(options, policyDisplayName(policy))
+	}
+	return options
 }
 
 func (a *app) persist() {
@@ -84,18 +131,6 @@ func (a *app) persist() {
 }
 
 func (a *app) save() {
-	profile := &a.settings.Profiles[a.settings.ActiveProfile]
-	raw := strings.TrimSpace(a.policyText)
-	if raw == "" {
-		profile.PolicyID = nil
-	} else {
-		id, err := strconv.ParseInt(raw, 10, 64)
-		if err != nil || id <= 0 {
-			a.message, a.messageOK = "存储策略 ID 必须为正整数", false
-			return
-		}
-		profile.PolicyID = &id
-	}
 	a.settings.normalize()
 	if err := a.settings.validate(); err != nil {
 		a.message, a.messageOK = err.Error(), false
@@ -255,14 +290,19 @@ func (a *app) startUpload(pngData []byte) bool {
 				a.status.LastURL = url
 				a.status.LastError = ""
 				a.status.LastUploadAt = time.Now().UnixMilli()
+				a.message = "已上传, 直链已复制"
+				a.messageOK = true
 			})
 			a.busy.Store(false)
+			a.notifySuccess(url, pngData)
 			return
 		}
 		a.win.Update(func() {
 			a.status.Busy = false
 			a.status.LastError = err.Error()
 			a.status.LastUploadAt = time.Now().UnixMilli()
+			a.message = err.Error()
+			a.messageOK = false
 		})
 		a.busy.Store(false)
 	}()
@@ -313,7 +353,47 @@ func (a *app) showWindow() {
 	a.win.Focus()
 }
 
-func (a *app) trayMenu() *mygo.Menu {
+// policyMenu 为指定配置构建策略切换子菜单.
+func (a *app) policyMenu(index int) []*mygo.MenuItem {
+	label := policyLabel(a.settings.Profiles[index], a.policies[index])
+	items := []*mygo.MenuItem{{
+		Label:   defaultPolicyLabel,
+		Type:    mygo.MenuItemRadio,
+		Checked: label == defaultPolicyLabel,
+		Click: func(*mygo.MenuItem, *mygo.Window) {
+			a.selectPolicy(index, nil)
+		},
+	}}
+	for _, policy := range a.policies[index] {
+		id := policy.ID
+		items = append(items, &mygo.MenuItem{
+			Label:   policyDisplayName(policy),
+			Type:    mygo.MenuItemRadio,
+			Checked: a.settings.Profiles[index].PolicyID != nil && *a.settings.Profiles[index].PolicyID == id,
+			Click: func(*mygo.MenuItem, *mygo.Window) {
+				a.selectPolicy(index, &id)
+			},
+		})
+	}
+	return items
+}
+
+// selectPolicy 切换配置的存储策略并持久化.
+func (a *app) selectPolicy(index int, policyID *int64) {
+	if index < 0 || index >= len(a.settings.Profiles) {
+		return
+	}
+	a.settings.Profiles[index].PolicyID = policyID
+	a.settings.ActiveProfile = index
+	a.persist()
+	a.win.Invalidate()
+}
+
+// buildConfigItem 构建 "上传配置" 菜单项: 单配置直接列出策略, 多配置为两级.
+func (a *app) buildConfigItem() *mygo.MenuItem {
+	if len(a.settings.Profiles) == 1 {
+		return &mygo.MenuItem{Label: "上传配置", Submenu: a.policyMenu(0)}
+	}
 	profileItems := make([]*mygo.MenuItem, 0, len(a.settings.Profiles))
 	for i := range a.settings.Profiles {
 		index := i
@@ -321,6 +401,7 @@ func (a *app) trayMenu() *mygo.Menu {
 			Label:   a.settings.Profiles[i].Name,
 			Type:    mygo.MenuItemRadio,
 			Checked: i == a.settings.ActiveProfile,
+			Submenu: a.policyMenu(index),
 			Click: func(*mygo.MenuItem, *mygo.Window) {
 				a.settings.ActiveProfile = index
 				a.persist()
@@ -328,6 +409,12 @@ func (a *app) trayMenu() *mygo.Menu {
 			},
 		})
 	}
+	return &mygo.MenuItem{Label: "上传配置", Submenu: profileItems}
+}
+
+// trayMenu 构建托盘右键菜单.
+func (a *app) trayMenu() *mygo.Menu {
+	configItem := a.buildConfigItem()
 	return mygo.NewMenu([]*mygo.MenuItem{
 		{Label: "打开 Picsky", Click: func(*mygo.MenuItem, *mygo.Window) { a.showWindow() }},
 		mygo.Separator(),
@@ -341,7 +428,7 @@ func (a *app) trayMenu() *mygo.Menu {
 				a.win.Invalidate()
 			},
 		},
-		{Label: "上传配置", Submenu: profileItems},
+		configItem,
 		{Label: "立即上传剪贴板", Click: func(*mygo.MenuItem, *mygo.Window) { a.uploadNow() }},
 		mygo.Separator(),
 		{Label: "退出", Click: func(*mygo.MenuItem, *mygo.Window) {
@@ -349,6 +436,52 @@ func (a *app) trayMenu() *mygo.Menu {
 			mygo.App.Quit()
 		}},
 	})
+}
+
+// loadPolicies 读取指定配置的策略, 供托盘菜单与设置页使用.
+func (a *app) loadPolicies(index int) {
+	if index < 0 || index >= len(a.settings.Profiles) {
+		return
+	}
+	profile := a.settings.Profiles[index]
+	if profile.BaseURL == "" || profile.APIKey == "" {
+		return
+	}
+	go func() {
+		policies, err := fetchPolicies(profile)
+		a.win.Update(func() {
+			if err != nil {
+				a.policiesErr[index] = err.Error()
+				return
+			}
+			a.policies[index] = policies
+			a.policiesErr[index] = ""
+			if index == a.settings.ActiveProfile {
+				a.syncProfileFields()
+			}
+		})
+	}()
+}
+
+// loadAllPolicies 启动时读取所有配置的策略.
+func (a *app) loadAllPolicies() {
+	for i := range a.settings.Profiles {
+		a.loadPolicies(i)
+	}
+}
+
+// notifySuccess 显示上传成功通知: 缩略图 + 直链, 点击打开链接.
+func (a *app) notifySuccess(url string, image []byte) {
+	n := mygo.NewNotification(mygo.NotificationOptions{
+		ID:    "upload-success",
+		Title: "上传成功",
+		Body:  url,
+		Image: image,
+	})
+	n.OnClick(func() { _ = mygo.Shell.OpenExternal(url) })
+	if err := n.Show(); err != nil {
+		log.Printf("notification failed: %v", err)
+	}
 }
 
 func (a *app) setupTray() {
@@ -364,6 +497,10 @@ func (a *app) setupTray() {
 	a.tray = tray
 	tray.OnClick(a.showWindow)
 	tray.OnRightClick(func() {
+		active := a.settings.ActiveProfile
+		if len(a.policies[active]) == 0 && !a.policiesBusy[active] {
+			a.loadPolicies(active)
+		}
 		tray.SetMenu(a.trayMenu())
 		tray.PopUpMenu()
 		tray.SetMenu(nil)
@@ -396,6 +533,7 @@ func (a *app) start() {
 		a.win.Hide()
 	})
 	a.setupTray()
+	a.loadAllPolicies()
 	if err := a.applyShortcut(); err != nil {
 		a.status.ShortcutErr = shortcutError(err)
 		a.win.Invalidate()

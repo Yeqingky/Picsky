@@ -12,9 +12,14 @@ import (
 	"time"
 )
 
-type DriverInfo struct {
-	Type  string `json:"type"`
-	Label string `json:"label"`
+// PolicyInfo 是 OpenAPI 返回的可用存储策略.
+type PolicyInfo struct {
+	ID          int64  `json:"id"`
+	Name        string `json:"name"`
+	Type        string `json:"type"`
+	DriverLabel string `json:"driver_label"`
+	Hint        string `json:"hint"`
+	IsDefault   bool   `json:"is_default"`
 }
 
 func apiBase(baseURL string) string {
@@ -83,33 +88,33 @@ func uploadPNG(profile Profile, png []byte, filename string) (string, error) {
 	return payload.URL, nil
 }
 
-func fetchDrivers(profile Profile) ([]DriverInfo, error) {
+func fetchPolicies(profile Profile) ([]PolicyInfo, error) {
 	if profile.BaseURL == "" {
 		return nil, fmt.Errorf("未配置服务地址")
 	}
 	if profile.APIKey == "" {
 		return nil, fmt.Errorf("未配置 API Key")
 	}
-	req, err := http.NewRequest(http.MethodGet, endpoint(profile.BaseURL, "/drivers"), nil)
+	req, err := http.NewRequest(http.MethodGet, endpoint(profile.BaseURL, "/policies"), nil)
 	if err != nil {
-		return nil, fmt.Errorf("请求驱动列表失败: %w", err)
+		return nil, fmt.Errorf("请求存储策略失败: %w", err)
 	}
 	req.Header.Set("X-API-Key", profile.APIKey)
 	resp, err := httpClient().Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("请求驱动列表失败: %w", err)
+		return nil, fmt.Errorf("请求存储策略失败: %w", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, responseError(resp)
 	}
 	var payload struct {
-		Drivers []DriverInfo `json:"drivers"`
+		Items []PolicyInfo `json:"items"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&payload); err != nil {
-		return nil, fmt.Errorf("解析驱动列表失败: %w", err)
+		return nil, fmt.Errorf("解析存储策略失败: %w", err)
 	}
-	return payload.Drivers, nil
+	return payload.Items, nil
 }
 
 func responseError(resp *http.Response) error {

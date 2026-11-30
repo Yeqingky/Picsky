@@ -12,7 +12,7 @@ Picsky 是运行在服务器上的图片上传中间层与管理系统, 通过 W
 1. 接口与鉴权分离
    - 网页 API 固定使用 `/api/internal`, 仅接受会话 Cookie; OpenAPI 固定使用 `/api/v1`, 仅接受 `X-API-Key` 请求头.
    - 两套接口共用同一套业务 service 层, 不得复制业务逻辑或维护两套实现.
-   - API 密钥只能在网页 API 中管理; 密钥权限仅 `drivers` (固定授予) 与 `upload` (创建时默认授予, 可取消).
+   - API 密钥只能在网页 API 中管理; 密钥权限仅 `drivers` (固定授予, 允许读取存储驱动与可用存储策略) 与 `upload` (创建时默认授予, 可取消).
 2. 不新增图片本地存储能力
    - 禁止引入本地文件系统存储驱动.
    - 临时缓冲文件只允许存在于上传处理期间, 必须在处理结束后删除.
@@ -92,6 +92,7 @@ Picsky/
 - Base64 JSON 上传必须在读取请求体前完成认证, 上传权限与限流预检, 并流式读取 `data` 直接解码到共用上传缓冲, 禁止在内存完整保留编码字符串或解码副本; 不限组仍受 2 GiB 单次硬上限约束, `data` 字段前后区段各最多 32 KiB, data URL 头最多 4 KiB, 解码缓冲遵循 `PICSKY_UPLOAD_MEMORY_LIMIT`.
 - 单文件上限统一以字节存储并按 全局 -> 用户组 -> 存储驱动 判定, 取最严格的一级; 系统基线始终生效, 用户组与存储策略的上限都不能高于系统基线, 策略上限还不能高于驱动声明, 保存时后端返回 400 阻止绕过; 超限返回 `file_too_large`, `details.scope` 标明来源 (`global` / `group` / `driver`). 驱动可声明单对象体积上限 (`max_file_size_bytes`, `0` 表示不限), 驱动或策略级触发时 message 以 "此存储策略最大支持" 开头; Sobot 固定 50 MiB (52,428,800 字节), Celine 20,971,326 字节 (20 MiB 扣除 multipart 开销), Metaso 209,715,000 字节 (200 MiB 扣除 multipart 开销), 异次元店铺系统 10,485,760 字节 (10 MiB), WebUI 以右下角 toast 提示.
 - 驱动可声明支持的图片格式 (`formats`, 空表示不限); 上传在系统格式白名单后校验策略格式, 不匹配返回 `unsupported_format`; Celine 仅支持 `png` / `jpeg` / `gif`, 异次元店铺系统仅支持 `png` / `jpeg` / `webp`; 前端压缩对受限策略自动改用 JPEG, 未压缩原图的格式不支持时直接提示失败且不发请求.
+- OpenAPI `GET /api/v1/policies` 返回密钥用户的可用存储策略, `items` 含 `id`, `name`, `type`, `driver_label`, `hint`, `is_default`, `max_file_size`, 另含 `default_id`; 需要 `drivers` 权限.
 - `GET /api/internal/policies` 返回 `global.max_file_size` (系统基线单文件上限, 0 表示不限), `group` (`id`, `name`, `max_file_size`, `null` 表示不额外限制) 与 `items`; `items` 每项不含驱动 `type`, 含 `max_file_size` (策略级与驱动级上限的较小值, 0 表示不限); WebUI 按三级的较小非零值拦截, 未启用压缩时入队前拒绝超限文件, 启用压缩时在压缩后与上传前判定, 超限只 toast 提示并标记失败, 不发请求.
 - 单文件上限输入框统一提供 B / KB / MB 单位并默认 MB, 接口与数据库只用字节; 切换单位按 1024 进制换算并向下取整 (10250 B 切到 KB 显示 10), 不能被 1024 整除的驱动上限以 B 为单位展示; `GET /api/internal/admin/policies/drivers` 返回 `global_max_file_size` 与 `drivers`.
 - 未设置 `PICSKY_TEMP_DIR` 时, spool 可将处理期溢出文件写入系统临时目录, 但 `CleanupStale` 必须跳过目录扫描; 仅对应用专用且隔离的临时目录执行启动残留清理.
@@ -157,10 +158,10 @@ Picsky/
 ## Windows 客户端
 
 - 目录 `desktop/`, 仅支持 Windows; Go 1.27.4+ 与 MyGo v0.10.0 原生界面, 不使用 WebView/Tauri/网页前端.
-- 只使用用户提供的服务地址与 API Key 调用 OpenAPI (`/api/v1`), 请求头 `X-API-Key`; 不复用网页会话.
+- 只使用用户提供的服务地址与 API Key 调用 OpenAPI (`/api/v1`), 请求头 `X-API-Key`; 不复用网页会话. 存储策略通过 `GET /api/v1/policies` 读取并以下拉框选择, 不再手填策略 ID.
 - 托盘与全局快捷键使用 MyGo `NewTray` 与 `GlobalShortcut`; 关闭窗口使用 MyGo 隐藏模式, 进程继续运行.
-- 自动监听剪贴板图片并上传, 成功后把直链写回剪贴板; 全局快捷键手动上传前必须本地校验是否为有效图片.
-- 托盘左键打开窗口, 右键菜单提供自动上传开关, 切换配置, 立即上传与退出; 关闭窗口只隐藏.
+- 自动监听剪贴板图片并上传, 成功后把直链写回剪贴板并弹出系统通知 (带缩略图, 点击打开直链); 全局快捷键手动上传前必须本地校验是否为有效图片.
+- 托盘左键打开窗口, 右键菜单提供自动上传开关, 上传配置与存储策略 (单配置时策略为一级, 多配置时配置为一级, 策略为二级), 立即上传与退出; 关闭窗口只隐藏.
 - 快捷键通过点击按钮后直接按键录制, 不提供文本输入; 录制期间临时释放原全局快捷键, Esc 取消并恢复; 组合必须包含 Ctrl / Alt / Super 或使用 F1-F12.
 - 开机自启使用登录启动项, 不使用 Windows SCM 服务: 服务运行在独立会话, 无法访问用户剪贴板与托盘.
 - 配置文件位于 `%APPDATA%\com.yeqing.picsky.clipboard\settings.json`; API Key 仅保存在本机.

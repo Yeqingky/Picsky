@@ -9,7 +9,7 @@ export const account = {
     name: '名称',
     nameRequired: '请填写密钥名称',
     permissions: '权限',
-    driversPermission: '列出存储驱动',
+    driversPermission: '读取存储策略',
     uploadPermission: '上传',
     createdAt: '创建时间',
     lastUsedAt: '最近使用',

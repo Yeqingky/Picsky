@@ -144,6 +144,7 @@ func (s *Server) Register(router *gin.Engine) {
 
 	open := router.Group(config.OpenAPIPrefix, s.auth.APIKeyRequired())
 	open.GET("/drivers", middleware.RequireAPIKeyScope(model.APIKeyScopeDrivers), s.openAPIDrivers)
+	open.GET("/policies", middleware.RequireAPIKeyScope(model.APIKeyScopeDrivers), s.openAPIPolicies)
 	open.POST("/upload", middleware.RequireAPIKeyScope(model.APIKeyScopeUpload), s.openAPIUpload)
 
 	s.mountFrontend(router)

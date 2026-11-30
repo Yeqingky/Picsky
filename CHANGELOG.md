@@ -12,15 +12,16 @@
 
 ## 新增
 
-- 新增 OpenAPI: `GET /api/v1/drivers` 列出存储驱动, `POST /api/v1/upload` 上传图片; 使用 `X-API-Key` 请求头认证, 上传记录来源为 `api`.
+- 新增 OpenAPI: `GET /api/v1/drivers` 列出存储驱动, `GET /api/v1/policies` 列出当前密钥用户可用的存储策略, `POST /api/v1/upload` 上传图片; 使用 `X-API-Key` 请求头认证, 上传记录来源为 `api`.
 - 网页 API 新增 API 密钥管理 (`/api/internal/keys`) 与 WebUI API 密钥页; 密钥权限仅 "列出存储驱动" (固定) 与 "上传" (默认开启, 可关闭), 明文仅创建时返回一次; 迁移版本 19-20 新增 `api_keys` 表与权限范围列.
-- 新增 `desktop/` Picsky Windows 托盘客户端 (Go + MyGo 原生界面): 自动监听剪贴板图片并上传, 成功后将直链写回剪贴板; 支持可配置全局快捷键手动上传, 多配置切换, 自动上传开关与登录后自动启动; 使用服务地址与 API Key 调用 OpenAPI.
+- 新增 `desktop/` Picsky Windows 托盘客户端 (Go + MyGo 原生界面): 自动监听剪贴板图片并上传, 成功后将直链写回剪贴板并弹出带缩略图的通知, 点击通知打开直链; 支持可配置全局快捷键手动上传, 多配置切换, 存储策略下拉选择, 自动上传开关与登录后自动启动; 使用服务地址与 API Key 调用 OpenAPI.
 - 新增 `desktop-build` GitHub Actions 手动工作流, 在 Windows 运行器构建并上传 NSIS 安装包.
 
 ## 修复
 
 - 明确 Windows 客户端仅支持 Windows; 不支持 Linux 原生运行. Linux/WSL 可用 `go tool mygo build -platform windows/amd64` 交叉构建, 需要 NSIS 才能生成安装包.
 - 客户端快捷键改为按键录制, 不再要求手动输入; 录制期间临时释放原全局快捷键, Esc 取消并恢复.
+- 客户端存储策略不再手填 ID, 改为读取可用策略下拉选择; 移除设置页的存储驱动清单; 托盘菜单支持配置与策略两级切换.
 - 快捷键被其他程序占用时显示明确提示, 不再直接展示底层错误.
 - Windows 客户端程序名改为 `Picsky`, 由 MyGo 安装器以当前用户安装到 `%LOCALAPPDATA%\Programs\Picsky`.
 

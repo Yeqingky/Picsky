@@ -117,3 +117,37 @@ func TestAPIKeyDeletionInvalidatesOpenAPIAccess(t *testing.T) {
 		t.Fatalf("已删除密钥应返回 401, 实际 %d %s", reuse.Status, string(reuse.Body))
 	}
 }
+
+func TestOpenAPIPoliciesFollowKeyPermissions(t *testing.T) {
+	s := newServer(t)
+	cookie, policyID := s.bootstrap()
+
+	created := s.json(http.MethodPost, "/api/internal/keys", map[string]any{"name": "policies"}, []*http.Cookie{cookie})
+	if created.Status != http.StatusCreated {
+		t.Fatalf("创建密钥失败: %d %s", created.Status, string(created.Body))
+	}
+	token := s.decode(created)["key"].(string)
+
+	policies := s.raw(http.MethodGet, "/api/v1/policies", nil, map[string]string{"X-API-Key": token}, nil)
+	if policies.Status != http.StatusOK {
+		t.Fatalf("读取策略失败: %d %s", policies.Status, string(policies.Body))
+	}
+	payload := s.decode(policies)
+	items, ok := payload["items"].([]any)
+	if !ok || len(items) == 0 {
+		t.Fatalf("策略列表为空: %s", string(policies.Body))
+	}
+	first := items[0].(map[string]any)
+	if int64(first["id"].(float64)) != policyID {
+		t.Errorf("策略 ID 不正确: %v", first["id"])
+	}
+	if first["name"] != "主存储" {
+		t.Errorf("策略名称不正确: %v", first["name"])
+	}
+	if first["type"] != "webdav" {
+		t.Errorf("驱动类型不正确: %v", first["type"])
+	}
+	if first["is_default"] != true {
+		t.Errorf("首个策略应为默认: %v", first["is_default"])
+	}
+}
