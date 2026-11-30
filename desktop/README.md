@@ -33,13 +33,7 @@ Windows 原生桌面客户端: 监听剪贴板图片并上传到 Picsky OpenAPI,
 - Rust 1.90+ (MSVC toolchain)
 - Visual Studio 2022 Build Tools, 勾选 "使用 C++ 的桌面开发" 与 Windows SDK
 - NSIS (仅生成安装包时需要)
-
-`cargo build` 必须在 Windows 上运行. WSL/Linux 执行时 Iced 会尝试构建 Linux 版本并报系统图形库依赖错误; 在 WSL/Linux 只能做 Windows 目标编译检查:
-
-```sh
-cd desktop
-cargo check --tests --target x86_64-pc-windows-gnu
-```
+- Linux 交叉构建需要 mingw-w64 (`x86_64-w64-mingw32-gcc`) 与 NSIS
 
 Windows 上开发与打包 (PowerShell / CMD):
 
@@ -49,6 +43,16 @@ cargo run --release
 cargo build --release
 makensis installer.nsi
 ```
+
+WSL/Linux 交叉构建 Windows 版本:
+
+```sh
+cd desktop
+cargo build --release --target x86_64-pc-windows-gnu
+makensis -DEXE_PATH=target/x86_64-pc-windows-gnu/release/Picsky.exe -DICON_PATH=icons/icon.ico installer.nsi
+```
+
+Linux 原生构建 (不带 Windows 目标) 不受支持; 只做编译检查可执行 `cargo check --tests --target x86_64-pc-windows-gnu`.
 
 安装包产物: `desktop/Picsky-0.1.0-x64-setup.exe`; 按当前用户安装到 `%LOCALAPPDATA%\Picsky`.
 

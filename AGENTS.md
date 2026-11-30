@@ -164,7 +164,7 @@ Picsky/
 - 开机自启使用登录启动项, 不使用 Windows SCM 服务: 服务运行在独立会话, 无法访问用户剪贴板与托盘.
 - 配置文件位于 `%APPDATA%\com.yeqing.picsky.clipboard\settings.json`; API Key 仅保存在本机.
 - 变更客户端后至少执行 `cd desktop && cargo fmt --all --check && cargo check --tests --target x86_64-pc-windows-gnu`.
-- 禁止在 WSL/Linux 执行原生构建: Iced 会尝试构建 Linux 版本并触发系统图形库依赖错误; Windows 安装包只在 Windows 或 `desktop-build` 工作流构建.
+- 客户端仅支持 Windows; 不支持在 Linux 直接运行或构建 Linux 版本. Linux 可用 `x86_64-pc-windows-gnu` 目标交叉构建, 需要 mingw-w64 与 NSIS.
 
 ## 构建与运行
 
@@ -210,6 +210,14 @@ Windows 客户端 (仅 Windows, 需 Rust 1.90+ 与 Visual Studio C++ 构建工�
 cd desktop
 cargo build --release
 makensis installer.nsi               # NSIS 安装包
+```
+
+Linux 交叉构建 (需 mingw-w64 与 NSIS):
+
+```sh
+cd desktop
+cargo build --release --target x86_64-pc-windows-gnu
+makensis -DEXE_PATH=target/x86_64-pc-windows-gnu/release/Picsky.exe -DICON_PATH=icons/icon.ico installer.nsi
 ```
 
 生产编排使用 `ghcr.io/yeqingky/picsky:latest` 与 `postgres:18-alpine`, 宿主端口绑定 `127.0.0.1:5214:5214`, PostgreSQL 数据目录为 `./postgres_data`; 开发编排使用本地应用镜像与 `postgres:18-alpine`, 端口为 `5214:5214`, PostgreSQL 数据目录为 `./data/postgres`. 两者将应用数据挂载到 `./data`; `.env.example` 中 PostgreSQL 默认密码为 `picsky`, 实际部署前必须更换. 默认使用 PostgreSQL, 设置 `PICSKY_DB_DRIVER=sqlite` 与 `PICSKY_DB_DSN=/data/picsky.db` 可切回单文件 SQLite.

@@ -7,7 +7,7 @@ InstallDir "$LOCALAPPDATA\Picsky"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 
-!define MUI_ICON "icons\icon.ico"
+!define MUI_ICON "icons/icon.ico"
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_RUN "$INSTDIR\Picsky.exe"
 
@@ -19,7 +19,7 @@ SetCompressor /SOLID lzma
 
 Section "Picsky" SEC_APP
   SetOutPath "$INSTDIR"
-  File "target\release\Picsky.exe"
+  File "${EXE_PATH}"
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
   CreateShortCut "$SMPROGRAMS\Picsky.lnk" "$INSTDIR\Picsky.exe"

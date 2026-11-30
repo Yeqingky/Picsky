@@ -19,7 +19,7 @@
 
 ## 修复
 
-- 明确 Windows 客户端仅在 Windows 构建; WSL/Linux 执行原生构建会误构建 Linux 版本并报系统图形库依赖错误, 构建脚本直接拒绝非 Windows 目标, 交叉检查改用 `cargo check --target x86_64-pc-windows-gnu`.
+- 明确 Windows 客户端仅支持 Windows; 不支持 Linux 原生构建, 可使用 `x86_64-pc-windows-gnu` 目标在 Linux 交叉构建. 构建脚本拒绝非 Windows 目标, 交叉检查使用 `cargo check --target x86_64-pc-windows-gnu`.
 - 客户端保存配置时, 快捷键被其他程序占用不再阻止服务地址与 API Key 保存; 界面单独显示快捷键注册错误并提示更换组合.
 - Windows 客户端程序名改为 `Picsky`, 以当前用户安装到 `%LOCALAPPDATA%\Picsky`.
 
