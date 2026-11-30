@@ -31,7 +31,7 @@ docker compose -f docker-compose-dev.yml up -d --build
 ```sh
 ./scripts/build.sh                   # 前端 + 后端完整构建 (可选)
 go run ./cmd/picsky                  # 后端, 默认监听 127.0.0.1:5214
-cd web && npm run dev                # 前端 dev server, 代理 /api 与 /lsky 到后端
+cd web && npm run dev                # 前端 dev server, 代理 /api 到后端
 ```
 
 ## 核心约束
@@ -68,7 +68,7 @@ flowchart LR
 - 完整元数据: md5, sha256, sha512, 大小, 真实格式, 扩展名, 宽高, 原始文件名.
 - 冲突检查与去重: 服务端对完整上传内容计算哈希, 同哈希复用已有对象与 URL, 不重复上传; 复用记录不占配额, 记录仍按用户隔离.
 - WebUI: 上传, 图库, 密钥管理, 管理后台; 全站骨架屏扫光加载态; 图库瀑布流支持滚动加载更多.
-- 客户端兼容: PicGo / PicList 自定义图床, Lsky Pro v1 全套接口 (策略, 上传, 列表, 删除, 虚拟默认相册, 资料).
+- 客户端兼容: PicGo / PicList 自定义图床.
 - 注册与安全: 首个注册账号进入管理员组 (邮箱验证开启时在验证后生效); 可选邮箱验证, 开启时未验证账号使用只读组且验证邮件异步发送; 账号状态为正常, 未验证或封禁; 可选接入 Cap / Cloudflare Turnstile 人机验证 (默认关闭).
 - 维护: 策略首次接入自动扫描已有文件 (非图片文件也记录路径), 维护任务队列支持手动执行与失败重试.
 

@@ -14,7 +14,6 @@ import (
 	"github.com/yeqingky/Picsky/internal/apperr"
 	"github.com/yeqingky/Picsky/internal/clientip"
 	"github.com/yeqingky/Picsky/internal/config"
-	"github.com/yeqingky/Picsky/internal/lsky"
 	"github.com/yeqingky/Picsky/internal/middleware"
 	"github.com/yeqingky/Picsky/internal/model"
 	"github.com/yeqingky/Picsky/internal/service"
@@ -144,10 +143,6 @@ func (s *Server) Register(router *gin.Engine) {
 
 	logs := admin.Group("/logs", middleware.Require(model.PermViewLogs))
 	logs.GET("", s.adminListLogs)
-
-	if s.cfg.LskyCompatEnabled {
-		lsky.New(s.svc, s.auth, s.log).Mount(router, s.cfg.LskyCompatPrefix)
-	}
 
 	s.mountFrontend(router)
 }
@@ -302,7 +297,7 @@ func (s *Server) mountFrontend(router *gin.Engine) {
 
 	router.NoRoute(func(c *gin.Context) {
 		path := c.Request.URL.Path
-		if strings.HasPrefix(path, s.cfg.APIPrefix) || s.isLskyPath(path) {
+		if strings.HasPrefix(path, s.cfg.APIPrefix) {
 			c.JSON(http.StatusNotFound, apperr.ErrNotFound)
 			return
 		}
@@ -328,14 +323,6 @@ func (s *Server) mountFrontend(router *gin.Engine) {
 		}
 		c.Data(http.StatusOK, "text/html; charset=utf-8", index)
 	})
-}
-
-// isLskyPath 判断路径是否属于兼容层 (根模式下兼容层占用 /api/v1).
-func (s *Server) isLskyPath(path string) bool {
-	if !s.cfg.LskyCompatEnabled || s.cfg.LskyCompatPrefix == "" {
-		return false
-	}
-	return strings.HasPrefix(path, s.cfg.LskyCompatPrefix+"/") || path == s.cfg.LskyCompatPrefix
 }
 
 const frontendMissingPage = `<!DOCTYPE html>

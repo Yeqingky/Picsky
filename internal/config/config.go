@@ -21,8 +21,6 @@ type Config struct {
 	DBDSN             string
 	Listen            string
 	APIPrefix         string
-	LskyCompatEnabled bool
-	LskyCompatPrefix  string
 	TempDir           string
 	UploadMemoryLimit int64
 	LogLevel          string
@@ -31,14 +29,12 @@ type Config struct {
 // Load 读取环境变量并校验.
 func Load() (*Config, error) {
 	cfg := &Config{
-		DBDriver:          env("PICSKY_DB_DRIVER", "sqlite"),
-		DBDSN:             env("PICSKY_DB_DSN", "data/picsky.db"),
-		Listen:            env("PICSKY_LISTEN", "127.0.0.1:5214"),
-		APIPrefix:         env("PICSKY_API_PREFIX", "/api/v1"),
-		LskyCompatEnabled: envBool("PICSKY_LSKY_COMPAT_ENABLED", true),
-		LskyCompatPrefix:  env("PICSKY_LSKY_COMPAT_PREFIX", "/lsky"),
-		TempDir:           env("PICSKY_TEMP_DIR", ""),
-		LogLevel:          env("PICSKY_LOG_LEVEL", "info"),
+		DBDriver:  env("PICSKY_DB_DRIVER", "sqlite"),
+		DBDSN:     env("PICSKY_DB_DSN", "data/picsky.db"),
+		Listen:    env("PICSKY_LISTEN", "127.0.0.1:5214"),
+		APIPrefix: env("PICSKY_API_PREFIX", "/api/v1"),
+		TempDir:   env("PICSKY_TEMP_DIR", ""),
+		LogLevel:  env("PICSKY_LOG_LEVEL", "info"),
 	}
 
 	memLimit, err := envInt64("PICSKY_UPLOAD_MEMORY_LIMIT", 8*1024*1024)
@@ -66,22 +62,9 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("不支持的 PICSKY_DB_DRIVER: %s (仅 sqlite / postgres)", cfg.DBDriver)
 	}
 
-	cfg.APIPrefix, err = normalizePrefix(cfg.APIPrefix, true)
+	cfg.APIPrefix, err = normalizePrefix(cfg.APIPrefix)
 	if err != nil {
 		return nil, fmt.Errorf("PICSKY_API_PREFIX 非法: %w", err)
-	}
-	cfg.LskyCompatPrefix, err = normalizePrefix(cfg.LskyCompatPrefix, false)
-	if err != nil {
-		return nil, fmt.Errorf("PICSKY_LSKY_COMPAT_PREFIX 非法: %w", err)
-	}
-	if cfg.LskyCompatEnabled && cfg.LskyCompatPrefix == "" && cfg.APIPrefix == "/api/v1" {
-		return nil, errors.New("兼容层根模式会让 /api/v1 与 Lsky 路由冲突: 请把 PICSKY_API_PREFIX 改为 /api/v2, 或设置 PICSKY_LSKY_COMPAT_PREFIX")
-	}
-	if cfg.LskyCompatEnabled && cfg.LskyCompatPrefix != "" && strings.HasPrefix(cfg.LskyCompatPrefix, "/api/") {
-		return nil, errors.New("PICSKY_LSKY_COMPAT_PREFIX 不能位于 /api/ 下, 否则与原生 API 冲突")
-	}
-	if cfg.LskyCompatEnabled && cfg.LskyCompatPrefix != "" && strings.HasSuffix(cfg.APIPrefix, cfg.LskyCompatPrefix) {
-		return nil, errors.New("PICSKY_API_PREFIX 不能以兼容层前缀结尾")
 	}
 
 	switch cfg.LogLevel {
@@ -159,15 +142,12 @@ func parsePostgresDSN(dsn string) (host, port, dbname string) {
 	return host, port, dbname
 }
 
-// normalizePrefix 规范化路径前缀: 去除尾部斜杠; allowEmpty 决定空串是否合法.
-func normalizePrefix(v string, allowEmpty bool) (string, error) {
+// normalizePrefix 规范化路径前缀: 去除首尾空白与尾部斜杠, 空串非法.
+func normalizePrefix(v string) (string, error) {
 	v = strings.TrimSpace(v)
 	v = strings.TrimSuffix(v, "/")
 	if v == "" {
-		if allowEmpty {
-			return "", errors.New("不能为空")
-		}
-		return "", nil
+		return "", errors.New("不能为空")
 	}
 	if !strings.HasPrefix(v, "/") {
 		return "", errors.New("必须以 / 开头")
@@ -186,18 +166,6 @@ func env(key, def string) string {
 		return strings.TrimSpace(v)
 	}
 	return def
-}
-
-func envBool(key string, def bool) bool {
-	v, ok := os.LookupEnv(key)
-	if !ok || strings.TrimSpace(v) == "" {
-		return def
-	}
-	parsed, err := strconv.ParseBool(strings.TrimSpace(v))
-	if err != nil {
-		return def
-	}
-	return parsed
 }
 
 func envInt64(key string, def int64) (int64, error) {

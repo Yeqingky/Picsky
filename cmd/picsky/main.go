@@ -84,7 +84,7 @@ func run() error {
 	if err := router.SetTrustedProxies(nil); err != nil {
 		return err
 	}
-	// 访问日志不记录查询串, 避免 Lsky 客户端把 token 放在查询参数时泄漏密钥.
+	// 访问日志不记录查询串, 避免客户端把凭据放在 URL 中时泄漏密钥.
 	router.Use(gin.LoggerWithConfig(gin.LoggerConfig{SkipQueryString: true}))
 	api.New(services, cfg, log).Register(router)
 
@@ -97,8 +97,6 @@ func run() error {
 		"listen", cfg.Listen,
 		"db_driver", cfg.DBDriver,
 		"api_prefix", cfg.APIPrefix,
-		"lsky_compat", cfg.LskyCompatEnabled,
-		"lsky_prefix", cfg.LskyCompatPrefix,
 		"storage_drivers", strings.Join(types, ","),
 		"web_assets", web.Available(),
 	)

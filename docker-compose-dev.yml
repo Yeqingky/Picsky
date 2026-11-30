@@ -15,7 +15,7 @@
 #
 # 纯本机开发 (不经过容器, 默认 SQLite) 的命令见 README 与 docs/tech-stack.md 第 6 节:
 #   go run ./cmd/picsky          # 后端
-#   cd web && npm run dev        # 前端 (代理 /api 与 /lsky 到 127.0.0.1:5214)
+#   cd web && npm run dev        # 前端 (代理 /api 到 127.0.0.1:5214)
 
 services:
   picsky:
@@ -38,8 +38,6 @@ services:
       PICSKY_DB_DSN: ${PICSKY_DB_DSN:-host=postgres port=5432 user=${POSTGRES_USER:-picsky} password=${POSTGRES_PASSWORD:?请在 .env 中设置 POSTGRES_PASSWORD} dbname=${POSTGRES_DB:-picsky} sslmode=disable}
       PICSKY_LISTEN: 0.0.0.0:5214
       PICSKY_API_PREFIX: ${PICSKY_API_PREFIX:-/api/v1}
-      PICSKY_LSKY_COMPAT_ENABLED: ${PICSKY_LSKY_COMPAT_ENABLED:-true}
-      PICSKY_LSKY_COMPAT_PREFIX: ${PICSKY_LSKY_COMPAT_PREFIX:-/lsky}
       PICSKY_TEMP_DIR: /data/tmp
       PICSKY_UPLOAD_MEMORY_LIMIT: ${PICSKY_UPLOAD_MEMORY_LIMIT:-8388608}
       PICSKY_LOG_LEVEL: ${PICSKY_LOG_LEVEL:-debug}

@@ -1,3 +1,9 @@
+# v0.6.5-rc.1
+
+## 移除
+
+- 移除 Lsky Pro v1 兼容层: 删除 `internal/lsky` 包与 `/lsky/api/v1/*` 路由, 移除 `PICSKY_LSKY_COMPAT_ENABLED` / `PICSKY_LSKY_COMPAT_PREFIX` 配置项, 前端开发代理及相关文档; 原生 API 不受影响.
+
 # v0.6.4
 
 ## 变更

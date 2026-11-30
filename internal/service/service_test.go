@@ -68,8 +68,6 @@ func newFixture(t *testing.T) *fixture {
 		DBDSN:             filepath.Join(dir, "test.db"),
 		Listen:            "127.0.0.1:0",
 		APIPrefix:         "/api/v1",
-		LskyCompatEnabled: true,
-		LskyCompatPrefix:  "/lsky",
 		TempDir:           filepath.Join(dir, "tmp"),
 		UploadMemoryLimit: 1 << 20,
 		LogLevel:          "error",

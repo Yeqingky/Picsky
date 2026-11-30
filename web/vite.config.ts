@@ -22,14 +22,12 @@ export default defineConfig({
     strictPort: true,
     proxy: {
       '/api': { target: backend, changeOrigin: true },
-      '/lsky': { target: backend, changeOrigin: true },
     },
   },
   preview: {
     port: 5173,
     proxy: {
       '/api': { target: backend, changeOrigin: true },
-      '/lsky': { target: backend, changeOrigin: true },
     },
   },
 });

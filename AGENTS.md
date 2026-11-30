@@ -33,7 +33,6 @@ Picsky/
 |   |-- httpupload/  multipart 上传解析
 |   |-- imgdetect/  魔数格式探测与尺寸解析
 |   |-- logx/       日志
-|   |-- lsky/       Lsky Pro v1 兼容层
 |   |-- middleware/ 认证与权限中间件
 |   |-- model/      数据模型
 |   |-- service/    业务逻辑 (上传, 图库, 策略, 用户组, 设置, 维护队列)
@@ -89,10 +88,8 @@ Picsky/
 - 由后端下发直链 (`url_from_backend`) 的驱动不支持扫描补录, 扫描接口与列表按钮必须拒绝或禁用; 可扫描驱动在创建任务前执行可选预检 (`storage.ScanChecker`), WebDAV 使用根目录 PROPFIND 校验凭据, FTP 使用远程目录 MLSD 校验凭据与目录, 预检失败不入队; 扫描任务最长运行 30 分钟.
 - 魔法路径模板必须包含内容哈希变量或单个 `{seq}`, 且必须以 `.{ext}` 结尾; `{seq}` 只允许 `rename`, 使用策略级原子计数器分配并跨输出格式共享, 已有匹配路径与扫描补录参与初始化与对账; 删除图片且外部对象确认删除后序号写入释放队列, 策略开关 `reuse_released_seq` 控制是否按先进先出复用, 关闭时仍记录; 模板变化时重置计数器并清空队列; 未使用 `{seq}` 时冲突重命名追加 `-N`, 其他生成变量在重试中固定.
 - 冲突策略只使用 `rename` / `skip`; `overwrite` 是后端能力声明, 不作为冲突策略.
-- Lsky Pro 兼容层是适配层: 不得绕过认证, 权限, 配额与能力降级; 兼容字段有变更时先更新 `docs/lsky-compat.md`.
-- 对外错误响应必须通过 `apperr.From` 归一; 所有 5xx 与 `backend_error` 对普通用户使用通用消息并移除 `Details`, 原始错误仅写服务端日志; 管理员请求 (任一管理权限) 返回未清洗的原始消息与 `Details` 便于排查; Lsky 5xx 返回实际状态码, 后端错误使用 502, 不按业务失败返回 HTTP 200.
-- Lsky 上传在 multipart 文件缓冲前完成认证, 上传权限与限流预检; 仅使用表单 `token` 的请求要求它是首个 multipart 字段, 通过认证后按用户组文件大小上限读取.
-- 原生 multipart 上传必须在解析请求体前完成认证, 上传权限与限流预检; 所有 multipart 非文件字段值每项最多 4 KiB, 最多 64 项, 字段名和值合计最多 64 KiB (Lsky `token` 计入预算).
+- 对外错误响应必须通过 `apperr.From` 归一; 所有 5xx 与 `backend_error` 对普通用户使用通用消息并移除 `Details`, 原始错误仅写服务端日志; 管理员请求 (任一管理权限) 返回未清洗的原始消息与 `Details` 便于排查.
+- 原生 multipart 上传必须在解析请求体前完成认证, 上传权限与限流预检; 所有 multipart 非文件字段值每项最多 4 KiB, 最多 64 项, 字段名和值合计最多 64 KiB.
 - 上传哈希与去重必须由服务端对完整上传内容计算, 客户端始终上传完整文件; 不提供客户端秒传预检接口, 不接受或信任客户端提供的哈希; 去重命中同样占用上传带宽与上传速率额度, 这是预期行为.
 - 非上传接口按路径限制 JSON 请求体 1 MiB, 不按 `Content-Type` 豁免; 携带请求体的非上传接口只接受 `application/json` (含 `application/*+json`), 其他媒体类型返回 415 `unsupported_media_type`; 上传接口按路径豁免并自行限额.
 - Base64 JSON 上传必须在读取请求体前完成认证, 上传权限与限流预检, 并流式读取 `data` 直接解码到共用上传缓冲, 禁止在内存完整保留编码字符串或解码副本; 不限组仍受 2 GiB 单次硬上限约束, `data` 字段前后区段各最多 32 KiB, data URL 头最多 4 KiB, 解码缓冲遵循 `PICSKY_UPLOAD_MEMORY_LIMIT`.
@@ -175,7 +172,7 @@ go vet ./...
 
 ```sh
 cd web && npm install
-cd web && npm run dev                # dev server, 代理 /api 与 /lsky 到 127.0.0.1:5214
+cd web && npm run dev                # dev server, 代理 /api 到 127.0.0.1:5214
 cd web && npm run build              # 产物输出 web/build/
 cd web && npm run typecheck          # tsc --noEmit
 cd web && npm run lint               # ESLint
