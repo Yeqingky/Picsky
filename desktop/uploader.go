@@ -105,6 +105,9 @@ func fetchPolicies(profile Profile) ([]PolicyInfo, error) {
 		return nil, fmt.Errorf("请求存储策略失败: %w", err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return nil, fmt.Errorf("服务端未提供存储策略接口, 请升级服务端")
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, responseError(resp)
 	}

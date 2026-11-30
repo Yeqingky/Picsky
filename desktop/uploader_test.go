@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -69,5 +70,17 @@ func TestAPIBaseHandlesRootAndPrefixedURLs(t *testing.T) {
 		if got := apiBase(input); got != want {
 			t.Errorf("apiBase(%q) = %q, want %q", input, got, want)
 		}
+	}
+}
+
+func TestFetchPoliciesExplainsMissingEndpoint(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.NotFound(w, r)
+	}))
+	defer server.Close()
+
+	_, err := fetchPolicies(Profile{BaseURL: server.URL, APIKey: "pk_test"})
+	if err == nil || !strings.Contains(err.Error(), "升级服务端") {
+		t.Fatalf("unexpected error: %v", err)
 	}
 }

@@ -143,6 +143,7 @@ func (a *app) save() {
 	settings := a.settings.clone()
 	a.worker.Store(&settings)
 	a.syncProfileFields()
+	a.reloadPolicies(a.settings.ActiveProfile)
 
 	if err := mygo.App.SetOpenAtLogin(a.settings.Autostart); err != nil {
 		a.setStatusError(err.Error())
@@ -467,6 +468,20 @@ func (a *app) loadPolicies(index int) {
 func (a *app) loadAllPolicies() {
 	for i := range a.settings.Profiles {
 		a.loadPolicies(i)
+	}
+}
+
+// reloadPolicies 清除缓存后重新读取指定配置的策略, 用于服务地址或密钥变更后.
+func (a *app) reloadPolicies(index int) {
+	if index < 0 || index >= len(a.settings.Profiles) {
+		return
+	}
+	a.policies[index] = nil
+	a.policiesErr[index] = ""
+	a.policiesBusy[index] = false
+	a.loadPolicies(index)
+	if index == a.settings.ActiveProfile {
+		a.syncProfileFields()
 	}
 }
 
