@@ -26,7 +26,7 @@ pub fn build(app: &AppHandle) -> Result<TrayState, String> {
         .ok_or_else(|| "缺少应用图标".to_string())?;
     let tray = TrayIconBuilder::with_id("main")
         .icon(icon)
-        .tooltip("Picsky Clipboard")
+        .tooltip("Picsky")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| handle_menu(app, event.id.as_ref()))

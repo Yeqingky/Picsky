@@ -1,4 +1,4 @@
-# Picsky Clipboard (Windows)
+# Picsky (Windows 客户端)
 
 Windows 桌面客户端: 监听剪贴板图片并上传到 Picsky OpenAPI, 成功后把直链写回剪贴板.
 
@@ -50,12 +50,13 @@ cargo tauri dev
 cargo tauri build
 ```
 
-产物位于 `desktop/src-tauri/target/release/bundle/nsis/`.
+产物位于 `desktop/src-tauri/target/release/bundle/nsis/`; 安装包按当前用户安装到 `%LOCALAPPDATA%\Picsky`.
 
 也可以通过 GitHub Actions 手动触发 `desktop-build` 工作流, 下载 `picsky-clipboard-windows` 构建产物, 无需本地 Windows 构建环境.
 
 ## 配置与行为
 
+- 安装目录: `%LOCALAPPDATA%\Picsky`.
 - 配置文件: `%APPDATA%\com.yeqing.picsky.clipboard\settings.json`; API Key 以明文保存在本机用户目录.
 - 关闭按钮隐藏窗口, 进程继续在托盘运行; 退出使用托盘菜单 "退出".
 - 自动上传开启时, 仅当剪贴板存在可解码的图片且内容哈希变化才上传, 避免重复上传同一内容.

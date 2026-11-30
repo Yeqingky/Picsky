@@ -74,7 +74,7 @@ flowchart LR
 
 ## Windows 客户端
 
-`desktop/` 提供 Windows 托盘客户端 (Tauri 2 + Rust): 自动监听剪贴板图片上传并把直链写回剪贴板, 支持可配置全局快捷键手动上传; 左键托盘打开窗口, 右键菜单管理自动上传, 配置切换与退出. 使用用户填写的服务地址与 API Key 调用 OpenAPI, 可选登录后自动启动.
+`desktop/` 提供 Picsky Windows 托盘客户端 (Tauri 2 + Rust): 自动监听剪贴板图片上传并把直链写回剪贴板, 支持可配置全局快捷键手动上传; 左键托盘打开窗口, 右键菜单管理自动上传, 配置切换与退出. 使用用户填写的服务地址与 API Key 调用 OpenAPI, 可选登录后自动启动.
 
 详见 [desktop/README.md](desktop/README.md).
 
