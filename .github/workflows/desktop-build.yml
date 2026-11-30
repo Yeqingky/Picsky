@@ -20,18 +20,22 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: desktop/src-tauri
-
-      - name: Install Tauri CLI
-        run: cargo install tauri-cli --version "^2" --locked
+          workspaces: desktop
 
       - name: Build client
-        working-directory: desktop/src-tauri
-        run: cargo tauri build
+        working-directory: desktop
+        run: cargo build --release
+
+      - name: Install NSIS
+        run: choco install nsis -y
+
+      - name: Package installer
+        working-directory: desktop
+        run: makensis installer.nsi
 
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
-          name: picsky-clipboard-windows
-          path: desktop/src-tauri/target/release/bundle/nsis/*.exe
+          name: picsky-windows
+          path: desktop/Picsky-0.1.0-x64-setup.exe
           if-no-files-found: error

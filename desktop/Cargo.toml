@@ -6,30 +6,36 @@ rust-version = "1.90"
 description = "Picsky Windows clipboard uploader"
 license = "MIT"
 
-[lib]
-name = "picsky_clipboard_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+[[bin]]
+name = "Picsky"
+path = "src/main.rs"
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+embed-resource = "3"
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon"] }
-tauri-plugin-autostart = "2"
-tauri-plugin-global-shortcut = "2"
-tauri-plugin-single-instance = "2"
+iced = { version = "0.14", features = ["tokio"] }
+arboard = "3"
+auto-launch = "0.6"
+chrono = "0.4"
+crossbeam-channel = "0.5"
+dirs = "6"
+global-hotkey = "0.8"
+image = { version = "0.25", default-features = false, features = ["png"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-arboard = "3"
-image = { version = "0.25", default-features = false, features = ["png"] }
 sha2 = "0.10"
+tray-icon = "0.26"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "multipart", "json", "native-tls"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_System_Threading",
+] }
 
 [profile.release]
 codegen-units = 1
 lto = true
 opt-level = "s"
 strip = true
-
-[target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.59", features = ["Win32_System_DataExchange"] }

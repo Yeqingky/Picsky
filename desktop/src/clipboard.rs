@@ -16,6 +16,7 @@ use crate::uploader;
 pub enum Command {
     UploadNow,
     Recheck,
+    Copy(String),
 }
 
 const POLL_INTERVAL: Duration = Duration::from_millis(300);
@@ -48,6 +49,11 @@ fn run(receiver: Receiver<Command>, settings: Arc<RwLock<Settings>>, status: Arc
             Ok(Command::Recheck) => {
                 last_hash = None;
                 last_sequence = 0;
+            }
+            Ok(Command::Copy(text)) => {
+                if let Err(err) = clipboard.set_text(text) {
+                    set_failure(&status, format!("写入剪贴板失败: {err}"));
+                }
             }
             Err(RecvTimeoutError::Timeout) => {
                 if auto_enabled(&settings) {

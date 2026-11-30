@@ -56,7 +56,7 @@ Picsky/
 |-- migrations/     数据库迁移与默认设置
 |-- scripts/        构建脚本
 |-- web/            前端工程 (独立 npm 项目, React + TypeScript + Vite + Tailwind CSS v4 + shadcn/ui, 产物输出 build/)
-|-- desktop/        Windows 托盘客户端 (Tauri 2 + Rust, 静态 UI)
+|-- desktop/        Windows 托盘客户端 (Rust + Iced 原生 UI)
 |   `-- src/
 |       |-- components/ui/  shadcn 基元 (CLI 生成, 已排除 Prettier)
 |       |-- components/     业务组件 (DataTable, DatePicker, TagsInput, States, gallery/, upload/ 等)
@@ -156,14 +156,15 @@ Picsky/
 
 ## Windows 客户端
 
-- 目录 `desktop/`, 仅支持 Windows; Tauri 2 + Rust, 设置界面为静态 HTML/CSS/JS, 不引入 Node 构建.
+- 目录 `desktop/`, 仅支持 Windows; Rust + Iced 原生界面, 不使用 WebView/Tauri/网页前端.
 - 只使用用户提供的服务地址与 API Key 调用 OpenAPI (`/api/v1`), 请求头 `X-API-Key`; 不复用网页会话.
+- 托盘与全局快捷键使用 `tray-icon` 与 `global-hotkey`; 关闭窗口使用 Iced 隐藏模式, 进程继续运行.
 - 自动监听剪贴板图片并上传, 成功后把直链写回剪贴板; 全局快捷键手动上传前必须本地校验是否为有效图片.
 - 托盘左键打开窗口, 右键菜单提供自动上传开关, 切换配置, 立即上传与退出; 关闭窗口只隐藏.
 - 开机自启使用登录启动项, 不使用 Windows SCM 服务: 服务运行在独立会话, 无法访问用户剪贴板与托盘.
 - 配置文件位于 `%APPDATA%\com.yeqing.picsky.clipboard\settings.json`; API Key 仅保存在本机.
-- 变更客户端后至少执行 `cd desktop/src-tauri && cargo fmt --all --check && cargo check --tests --target x86_64-pc-windows-gnu`.
-- 禁止在 WSL/Linux 执行 `cargo tauri build`: Tauri 会尝试构建 Linux 版本并触发 dbus/GTK 依赖错误; Windows 安装包只在 Windows 或 `desktop-build` 工作流构建.
+- 变更客户端后至少执行 `cd desktop && cargo fmt --all --check && cargo check --tests --target x86_64-pc-windows-gnu`.
+- 禁止在 WSL/Linux 执行原生构建: Iced 会尝试构建 Linux 版本并触发系统图形库依赖错误; Windows 安装包只在 Windows 或 `desktop-build` 工作流构建.
 
 ## 构建与运行
 
@@ -203,11 +204,12 @@ docker compose up -d                 # 生产: 使用 ghcr.io/yeqingky/picsky:la
 docker compose -f docker-compose-dev.yml up -d --build   # 开发: 本地构建
 ```
 
-Windows 客户端 (仅 Windows, 需 Rust 1.90+ 与 Tauri 2 构建依赖):
+Windows 客户端 (仅 Windows, 需 Rust 1.90+ 与 Visual Studio C++ 构建工具):
 
 ```sh
-cd desktop/src-tauri
-cargo tauri build                    # NSIS 安装包
+cd desktop
+cargo build --release
+makensis installer.nsi               # NSIS 安装包
 ```
 
 生产编排使用 `ghcr.io/yeqingky/picsky:latest` 与 `postgres:18-alpine`, 宿主端口绑定 `127.0.0.1:5214:5214`, PostgreSQL 数据目录为 `./postgres_data`; 开发编排使用本地应用镜像与 `postgres:18-alpine`, 端口为 `5214:5214`, PostgreSQL 数据目录为 `./data/postgres`. 两者将应用数据挂载到 `./data`; `.env.example` 中 PostgreSQL 默认密码为 `picsky`, 实际部署前必须更换. 默认使用 PostgreSQL, 设置 `PICSKY_DB_DRIVER=sqlite` 与 `PICSKY_DB_DSN=/data/picsky.db` 可切回单文件 SQLite.
