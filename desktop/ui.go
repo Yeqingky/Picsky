@@ -7,7 +7,7 @@ import (
 )
 
 func (a *app) view(c *ui.Context) {
-	t := c.Theme()
+	t := activeTheme(c)
 	ui.Scroll(c).Fill().Children(func() {
 		ui.Column(c).FillWidth().Gap(10).Padding(20).Children(func() {
 			ui.Text(c, "Picsky").FontSize(26).Bold()
@@ -149,6 +149,15 @@ func (a *app) view(c *ui.Context) {
 			}
 		})
 	})
+}
+
+// activeTheme 让控件在窗口失去焦点时仍使用强调色.
+// ui 内置控件会像 AppKit 一样把强调色淡化为灰色, 这里保留原色.
+func activeTheme(c *ui.Context) *ui.Theme {
+	t := *c.Theme()
+	t.InactiveAccent = t.Accent
+	c.SetTheme(&t)
+	return c.Theme()
 }
 
 func (a *app) profileIndex(name string) int {

@@ -592,6 +592,8 @@ func (a *app) start() {
 			return
 		}
 		e.PreventDefault()
+		// 隐藏前保存编辑中的配置, 避免填写 API Key 后直接关窗导致丢失.
+		a.persist()
 		a.win.Hide()
 	})
 	a.setupTray()

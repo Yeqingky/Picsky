@@ -133,6 +133,9 @@ func responseError(resp *http.Response) error {
 			message = message[:200]
 		}
 	}
+	if resp.StatusCode == http.StatusUnauthorized {
+		return fmt.Errorf("API Key 无效或已被吊销, 请在网页端重新创建")
+	}
 	if message == "" {
 		return fmt.Errorf("HTTP %s", resp.Status)
 	}
