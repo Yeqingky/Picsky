@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 1254 1254">
+  <defs>
+    <linearGradient id="gBack" x1="50" y1="-20" x2="20" y2="680" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#BCE5FE"/>
+      <stop offset="0.25" stop-color="#9FD1FC"/>
+      <stop offset="0.55" stop-color="#66ADFB"/>
+      <stop offset="1" stop-color="#2E7BF3"/>
+    </linearGradient>
+    <linearGradient id="gBackShade" x1="250" y1="0" x2="675" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3891FB" stop-opacity="0"/>
+      <stop offset="1" stop-color="#3891FB" stop-opacity="0.5"/>
+    </linearGradient>
+    <linearGradient id="gFrame" x1="305" y1="393" x2="1055" y2="993" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#A9DCFE"/>
+      <stop offset="0.12" stop-color="#70BFFD"/>
+      <stop offset="0.35" stop-color="#4BA4FC"/>
+      <stop offset="0.55" stop-color="#3D8AFC"/>
+      <stop offset="0.735" stop-color="#2E70F9"/>
+      <stop offset="0.85" stop-color="#4296FB"/>
+      <stop offset="1" stop-color="#4CA2FC"/>
+    </linearGradient>
+    <linearGradient id="gFrameGlow" x1="0" y1="900" x2="0" y2="1030" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#5AA8FC" stop-opacity="0"/>
+      <stop offset="1" stop-color="#5AA8FC" stop-opacity="0.38"/>
+    </linearGradient>
+    <linearGradient id="gLeftShade" x1="305" y1="0" x2="440" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2C6DF5" stop-opacity="0.6"/>
+      <stop offset="1" stop-color="#2C6DF5" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="gLeftMask" x1="0" y1="470" x2="0" y2="800" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#000000"/>
+      <stop offset="1" stop-color="#FFFFFF"/>
+    </linearGradient>
+    <linearGradient id="gWindow" x1="365" y1="453" x2="900" y2="970" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#E3F1FD"/>
+      <stop offset="0.35" stop-color="#DBECFB"/>
+      <stop offset="1" stop-color="#C8DEFB"/>
+    </linearGradient>
+    <linearGradient id="gSun" x1="735" y1="675" x2="870" y2="540" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#55B7FE"/>
+      <stop offset="1" stop-color="#4B93FB"/>
+    </linearGradient>
+    <linearGradient id="gHill" x1="740" y1="760" x2="1000" y2="980" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#7BC0FE"/>
+      <stop offset="1" stop-color="#63ACFA"/>
+    </linearGradient>
+    <linearGradient id="gRock" x1="380" y1="850" x2="850" y2="930" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#55B4FD"/>
+      <stop offset="0.45" stop-color="#4A97FB"/>
+      <stop offset="0.65" stop-color="#3C80FA"/>
+      <stop offset="1" stop-color="#4DA0FC"/>
+    </linearGradient>
+    <clipPath id="frameClip">
+      <rect x="305" y="393" width="710" height="637" rx="170"/>
+    </clipPath>
+    <clipPath id="win">
+      <rect x="365" y="453" width="590" height="517" rx="120"/>
+    </clipPath>
+    <mask id="mLeft">
+      <rect x="305" y="393" width="150" height="637" fill="url(#gLeftMask)"/>
+    </mask>
+  </defs>
+
+  <g transform="translate(166 418) rotate(-16.6)">
+    <rect width="675" height="670" rx="162" fill="url(#gBack)"/>
+    <rect width="675" height="670" rx="162" fill="url(#gBackShade)"/>
+  </g>
+
+  <rect x="305" y="393" width="710" height="637" rx="170" fill="url(#gFrame)"/>
+  <rect x="305" y="393" width="710" height="637" rx="170" fill="url(#gFrameGlow)"/>
+  <rect x="305" y="393" width="135" height="637" clip-path="url(#frameClip)" mask="url(#mLeft)" fill="url(#gLeftShade)"/>
+
+  <rect x="365" y="453" width="590" height="517" rx="120" fill="url(#gWindow)"/>
+
+  <g clip-path="url(#win)">
+    <circle cx="801" cy="605" r="74.5" fill="url(#gSun)"/>
+    <path d="M 300 1100 L 718 820 C 727 814 726 813 730 810 C 734 807 738 803 742 800 C 746 797 750 793 754 790 C 758 787 762 783 767 780 C 772 777 778 773 782 770 C 786 767 790 765 794 763 C 798 761 802 759 806 757 C 810 755 813 754 816 753 C 819 752 822 752 825 752 C 828 752 831 754 834 755 C 837 756 840 758 843 760 C 846 762 850 763 854 766 C 858 769 863 772 868 776 C 873 780 877 783 882 787 C 887 791 892 794 896 798 C 900 802 904 805 908 808 C 912 811 915 815 919 818 C 923 821 926 825 930 828 C 934 831 937 835 940 838 C 943 841 940 840 950 848 L 1312 1100 Z" fill="url(#gHill)"/>
+    <path d="M102 1100 L497 684 A63.8 63.8 0 0 1 589 683 L900 1020 L102 1020 Z" fill="url(#gRock)"/>
+  </g>
+</svg>

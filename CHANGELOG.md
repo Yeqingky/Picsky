@@ -12,6 +12,7 @@
 
 ## 新增
 
+- 新增站点图标 `web/public/logo.svg`, 并生成无损栅格 `logo.png` 与质量 95 的 `logo.webp`; `web/index.html` 引用 `/logo.svg` 作为 favicon, 供站点与桌面客户端图标复用.
 - 新增 OpenAPI: `GET /api/v1/drivers` 列出存储驱动, `GET /api/v1/policies` 列出当前密钥用户可用的存储策略, `POST /api/v1/upload` 上传图片; 使用 `X-API-Key` 请求头认证, 上传记录来源为 `api`.
 - 网页 API 新增 API 密钥管理 (`/api/internal/keys`) 与 WebUI API 密钥页; 密钥权限仅 "读取存储策略" (固定) 与 "上传" (默认开启, 可关闭), 明文仅创建时返回一次; 迁移版本 19-20 新增 `api_keys` 表与权限范围列.
 - 新增 `desktop/` Picsky Windows 托盘客户端 (Go + MyGo 原生界面): 自动监听剪贴板图片并上传, 成功后将直链写回剪贴板并弹出带缩略图的通知, 点击通知打开直链; 支持可配置全局快捷键手动上传, 多配置切换, 存储策略下拉选择, 自动上传开关与登录后自动启动; 使用服务地址与 API Key 调用 OpenAPI.

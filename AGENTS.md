@@ -56,6 +56,7 @@ Picsky/
 |-- migrations/     数据库迁移与默认设置
 |-- scripts/        构建脚本
 |-- web/            前端工程 (独立 npm 项目, React + TypeScript + Vite + Tailwind CSS v4 + shadcn/ui, 产物输出 build/)
+|   `-- public/     站点资源 (logo.svg 站点图标与桌面图标源文件, logo.png 无损栅格, logo.webp 质量 95)
 |-- desktop/        Windows 托盘客户端 (Go + MyGo 原生 UI)
 |   `-- src/
 |       |-- components/ui/  shadcn 基元 (CLI 生成, 已排除 Prettier)
@@ -153,6 +154,7 @@ Picsky/
 - 复制 HTML 格式时必须对 URL 与文件名执行 HTML 属性上下文转义; 其他复制格式保持各自的原始格式.
 - 个人设置账户信息按昵称, 用户名, 邮箱, 用户组, 配额排列, 配额显示在账户信息卡中; 昵称标签, 输入框和保存按钮保持同行; 昵称与密码输入限宽.
 - 桌面侧栏占位宽度必须与固定侧栏共用 `DRAWER_WIDTH`; 侧栏标题行在定高容器内绘制下边框, 与顶栏下边框共线.
+- 站点图标统一使用 `web/public/logo.svg`, 无损栅格为 `logo.png`, 质量 95 的 WebP 为 `logo.webp`; `web/index.html` 通过 `/logo.svg` 声明 favicon, 桌面客户端应用图标复用同一源文件.
 - 前端验证顺序: `npm run typecheck` -> `npm run lint` -> `npm run format:check` -> `npm run build`.
 
 ## Windows 客户端
