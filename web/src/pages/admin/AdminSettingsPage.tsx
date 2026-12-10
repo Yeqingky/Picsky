@@ -42,6 +42,7 @@ import { Switch } from '../../components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { Textarea } from '../../components/ui/textarea';
 import { cn } from '../../lib/utils';
+import { PATH_TEMPLATE_EXT_SUFFIX, PATH_TEMPLATE_VARIABLE_RE } from '../../lib/pathTemplate';
 import { normalizeReferrerDomain } from '../../utils/referrer';
 
 const DEFAULT_CLIENT_IP_SOURCE = 'REMOTE_ADDR';
@@ -263,9 +264,9 @@ function validateSettings(values: Draft, t: TFunction): Errors {
   }
 
   const pathTemplate = values.default_path_template.trim();
-  if (!/\{md5|\{sha256|\{sha512/.test(pathTemplate)) {
-    errors.default_path_template = t('adminSystem.settings.validation.pathHash');
-  } else if (!pathTemplate.endsWith('.{ext}')) {
+  if (!PATH_TEMPLATE_VARIABLE_RE.test(pathTemplate)) {
+    errors.default_path_template = t('adminSystem.settings.validation.pathVariable');
+  } else if (!pathTemplate.endsWith(PATH_TEMPLATE_EXT_SUFFIX)) {
     errors.default_path_template = t('adminSystem.settings.validation.pathExt');
   }
 

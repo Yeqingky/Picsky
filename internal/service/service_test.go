@@ -1597,7 +1597,7 @@ func TestPathPreviewMatchesUpload(t *testing.T) {
 		Config:         map[string]string{"endpoint": f.davEndpoint()},
 		URLs:           []service.URLInput{{Alias: "CDN", URL: "https://cdn.example.com/", IsDefault: true}},
 	}, f.admin, "127.0.0.1", "test-agent"); err == nil {
-		t.Error("缺少内容哈希变量的模板应被拒绝")
+		t.Error("只含 {ext} 的模板应被拒绝")
 	}
 
 	if _, err := f.svc.Policies.Create(service.PolicyInput{

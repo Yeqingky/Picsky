@@ -73,6 +73,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/too
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useDelayedLoading } from '../../hooks/useDelayedLoading';
 import { cn } from '../../lib/utils';
+import { PATH_TEMPLATE_EXT_SUFFIX, PATH_TEMPLATE_VARIABLE_RE } from '../../lib/pathTemplate';
 import { copyText } from '../../utils/clipboard';
 import { formatDateTime, formatDuration } from '../../utils/format';
 import {
@@ -207,22 +208,25 @@ type PolicyTabId = (typeof POLICY_TABS)[number]['id'];
 /** 对象键与域名 URL 对照表只在基本信息与分发域名标签下显示; 魔法路径已有实时预览 */
 const REFERENCE_TABS: readonly PolicyTabId[] = ['basic', 'urls'];
 
-/** 魔法路径变量快捷按钮 (docs/storage-policy.md 第 4 节) */
-const TEMPLATE_VARIABLES = [
-  '{md5}',
-  '{md5:8}',
-  '{md5:2}',
-  '{sha256}',
-  '{sha256:16}',
-  '{sha512}',
-  '{ext}',
-  '{seq}',
-  '{uuid}',
-  '{rand}',
-  '{rand:8}',
+/** 魔法路径变量快捷按钮: 哈希, 随机与语法说明/实例三组 */
+const TEMPLATE_VARIABLE_GROUPS = [
+  {
+    id: 'hash',
+    label: 'adminPolicies.edit.variable.group.hash',
+    variables: ['{md5}', '{sha256}', '{sha512}'],
+  },
+  {
+    id: 'random',
+    label: 'adminPolicies.edit.variable.group.random',
+    variables: ['{uuid}'],
+  },
+  {
+    id: 'syntax',
+    label: 'adminPolicies.edit.variable.group.syntax',
+    variables: ['{ext}', '{seq}', '{md5:2}', '{sha256:16}'],
+  },
 ] as const;
 
-const PATH_VARIABLE_RE = /\{(?:md5|sha256|sha512)(?::\d+)?\}|\{seq\}/;
 const SEQ_RE = /\{seq\}/;
 const URL_RE = /^https?:\/\//i;
 
@@ -236,7 +240,6 @@ const FTP_DEFAULT_DIRECTORY = '';
 function defaultDirectoryFor(type: string): string {
   return type === 'ftp' ? FTP_DEFAULT_DIRECTORY : CLOUDREVE_DEFAULT_DIRECTORY;
 }
-const PATH_EXT_SUFFIX = '.{ext}';
 const DEFAULT_CONFLICT_POLICY: ConflictPolicy = 'rename';
 
 const PREVIEW_MD5 = '0f1e2d3c4b5a69788796a5b4c3d2e1f0';
@@ -678,7 +681,7 @@ export default function AdminPolicyEditPage() {
 
   useEffect(() => {
     const template = debouncedTemplate.trim();
-    if (!usesPathTemplate || template === '' || !PATH_VARIABLE_RE.test(template)) {
+    if (!usesPathTemplate || template === '' || !PATH_TEMPLATE_VARIABLE_RE.test(template)) {
       // 模板非法时清空上一次结果, 避免对照表展示过期路径
       resetPreview();
       return;
@@ -701,11 +704,11 @@ export default function AdminPolicyEditPage() {
     if (!formURLFromBackend || form.type === 'cloudreve') {
       const template = form.pathTemplate.trim();
       if (template === '') next.pathTemplate = t('adminPolicies.edit.error.templateRequired');
-      else if (!PATH_VARIABLE_RE.test(template))
+      else if (!PATH_TEMPLATE_VARIABLE_RE.test(template))
         next.pathTemplate = t('adminPolicies.edit.error.templateVariable');
       else if (template.startsWith('/') || template.includes('//') || template.includes('..')) {
         next.pathTemplate = t('adminPolicies.edit.error.templateInvalid');
-      } else if (!template.endsWith(PATH_EXT_SUFFIX)) {
+      } else if (!template.endsWith(PATH_TEMPLATE_EXT_SUFFIX)) {
         next.pathTemplate = t('adminPolicies.edit.error.templateExtSuffix');
       }
 
@@ -1424,26 +1427,38 @@ export default function AdminPolicyEditPage() {
   };
 
   const renderTemplateVariable = (variable: string) => {
-    const length = variable.includes(':') ? variable.replace(/\D/g, '') : '8';
-    const label = variable.startsWith('{md5')
-      ? variable === '{md5}'
-        ? t('adminPolicies.edit.variable.md5')
-        : t('adminPolicies.edit.variable.md5Short', { length })
-      : variable.startsWith('{sha256')
-        ? variable === '{sha256}'
-          ? t('adminPolicies.edit.variable.sha256')
-          : t('adminPolicies.edit.variable.sha256Short', { length })
-        : variable === '{sha512}'
-          ? t('adminPolicies.edit.variable.sha512')
-          : variable === '{ext}'
-            ? t('adminPolicies.edit.variable.ext')
-            : variable === '{seq}'
-              ? t('adminPolicies.edit.variable.seq')
-              : variable === '{uuid}'
-                ? t('adminPolicies.edit.variable.uuid')
-                : variable === '{rand}'
-                  ? t('adminPolicies.edit.variable.rand')
-                  : t('adminPolicies.edit.variable.randShort', { length });
+    const token = variable.slice(1, -1);
+    const separator = token.indexOf(':');
+    const name = separator >= 0 ? token.slice(0, separator) : token;
+    const length = separator >= 0 ? token.slice(separator + 1) : '';
+
+    let label = variable;
+    switch (name) {
+      case 'md5':
+        label =
+          length === ''
+            ? t('adminPolicies.edit.variable.md5')
+            : t('adminPolicies.edit.variable.md5Short', { length });
+        break;
+      case 'sha256':
+        label =
+          length === ''
+            ? t('adminPolicies.edit.variable.sha256')
+            : t('adminPolicies.edit.variable.sha256Short', { length });
+        break;
+      case 'sha512':
+        label = t('adminPolicies.edit.variable.sha512');
+        break;
+      case 'ext':
+        label = t('adminPolicies.edit.variable.ext');
+        break;
+      case 'seq':
+        label = t('adminPolicies.edit.variable.seq');
+        break;
+      case 'uuid':
+        label = t('adminPolicies.edit.variable.uuid');
+        break;
+    }
     return (
       <Tooltip key={variable}>
         <TooltipTrigger asChild>
@@ -2338,8 +2353,16 @@ export default function AdminPolicyEditPage() {
                 <p className="text-muted-foreground mb-1.5 text-sm">
                   {t('adminPolicies.edit.variable.label')}
                 </p>
-                <div className="flex flex-wrap items-center gap-1">
-                  {TEMPLATE_VARIABLES.map(renderTemplateVariable)}
+                <div className="flex flex-col gap-2">
+                  {TEMPLATE_VARIABLE_GROUPS.map((group) => (
+                    <div key={group.id} className="flex flex-wrap items-center gap-1">
+                      <span className="text-muted-foreground mr-1 text-xs">{t(group.label)}</span>
+                      {group.variables.map(renderTemplateVariable)}
+                    </div>
+                  ))}
+                  <p className="text-muted-foreground text-xs">
+                    {t('adminPolicies.edit.variable.syntaxHint')}
+                  </p>
                 </div>
               </div>
               <p className="text-muted-foreground text-xs">

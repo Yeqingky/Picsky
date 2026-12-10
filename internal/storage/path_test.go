@@ -38,11 +38,11 @@ func TestRenderPathExamples(t *testing.T) {
 func TestRenderPathRandomVariables(t *testing.T) {
 	vars := PathVars{MD5: strings.Repeat("a", 32), Ext: "png"}
 
-	first, err := RenderPath("{rand:4}/{md5}.{ext}", vars)
+	first, err := RenderPath("{uuid}/{md5}.{ext}", vars)
 	if err != nil {
 		t.Fatalf("RenderPath 返回错误: %v", err)
 	}
-	second, err := RenderPath("{rand:4}/{md5}.{ext}", vars)
+	second, err := RenderPath("{uuid}/{md5}.{ext}", vars)
 	if err != nil {
 		t.Fatalf("RenderPath 返回错误: %v", err)
 	}
@@ -63,7 +63,7 @@ func TestRenderPathRandomVariables(t *testing.T) {
 }
 
 func TestPathRendererKeepsGeneratedVariablesAcrossSequences(t *testing.T) {
-	renderer, err := NewPathRenderer("{rand:8}_{seq}_{rand:8}.{ext}", PathVars{Ext: "png"})
+	renderer, err := NewPathRenderer("{uuid}_{seq}_{uuid}.{ext}", PathVars{Ext: "png"})
 	if err != nil {
 		t.Fatalf("NewPathRenderer 返回错误: %v", err)
 	}
@@ -111,7 +111,7 @@ func TestExtractSequence(t *testing.T) {
 		{"img/{seq}.{ext}", "img/12.jpg", 12, true},
 		{"img/{seq}.{ext}", "other/12.jpg", 0, false},
 		{"{md5:2}/{seq}.{ext}", "ab/7.png", 7, true},
-		{"{seq}-{rand:8}.{ext}", "42-a2b3c4d5.jpg", 42, true},
+		{"{seq}-{uuid}.{ext}", "42-a2b3c4d5.jpg", 42, true},
 		{"{sha256:8}_{seq}.{ext}", "a2b3c4d5_15.png", 15, true},
 		{"{md5}.{ext}", "abc.png", 0, false},
 	}
@@ -131,18 +131,35 @@ func TestValidateTemplateRejects(t *testing.T) {
 		"a//b/{md5}.{ext}",
 		"../{md5}.{ext}",
 		"{ext}/{rand}",
+		"{ext}.{ext}",
 		"fixed/{ext}.png",
 		"{year}/{md5}.{ext}",
 		"{md5:33}.{ext}",
 		"{md5:0}.{ext}",
 		"{md5}.{ext",
 		"{md5}.jpg",
+		"{rand}.{ext}",
 		strings.Repeat("a", 129) + "/{md5}",
 		"{seq}_{seq}.jpg",
 	}
 	for _, template := range cases {
 		if err := ValidateTemplate(template); err == nil {
 			t.Errorf("ValidateTemplate(%q) 应当报错", template)
+		}
+	}
+}
+
+func TestValidateTemplateAccepts(t *testing.T) {
+	cases := []string{
+		"{md5}.{ext}",
+		"{sha256:16}/{sha512}.{ext}",
+		"{seq}.{ext}",
+		"{uuid}.{ext}",
+		"{ext}/{uuid}.{ext}",
+	}
+	for _, template := range cases {
+		if err := ValidateTemplate(template); err != nil {
+			t.Errorf("ValidateTemplate(%q) 返回错误: %v", template, err)
 		}
 	}
 }

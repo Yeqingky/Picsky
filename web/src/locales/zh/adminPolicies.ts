@@ -93,7 +93,7 @@ export const adminPolicies = {
       basic: '基本信息',
       connection: '后端连接',
       path: '魔法路径',
-      pathHint: '每个文件的相对路径生成规则, 必须包含内容哈希变量或 {seq}.',
+      pathHint: '每个文件的相对路径生成规则, 需包含除 {ext} 外的至少一个变量并以 .{ext} 结尾.',
       urls: '分发域名',
       conflict: '冲突策略',
       conflictHint: '目标路径已存在时的处理方式; rename 使用递增序号, skip 不覆盖.',
@@ -209,8 +209,7 @@ export const adminPolicies = {
       cloudrevePasswordRequired: '请填写 Cloudreve 账号密码',
       tokenRequired: '请填写 API Token',
       templateRequired: '请填写路径模板',
-      templateVariable:
-        '路径模板必须包含内容哈希变量 ({md5} / {sha256} / {sha512} 或其截断形式) 或 {seq}',
+      templateVariable: '路径模板必须包含除 {ext} 外的至少一个变量',
       templateInvalid: '模板不能以 / 开头, 不能包含连续 // 或 ..',
       templateExtSuffix: '路径模板必须以 .{ext} 结尾',
       urlAliasRequired: '请填写别名',
@@ -238,6 +237,11 @@ export const adminPolicies = {
     variable: {
       label: '变量快捷插入',
       insert: '在光标处插入 {{variable}}',
+      group: {
+        hash: '哈希',
+        random: '随机',
+        syntax: '语法说明 / 实例',
+      },
       md5: '完整 MD5 (32 位十六进制)',
       md5Short: 'MD5 前 {{length}} 位',
       sha256: '完整 SHA-256 (64 位十六进制)',
@@ -246,14 +250,13 @@ export const adminPolicies = {
       ext: '扩展名, 由真实格式推导出的小写后缀',
       seq: '从 1 开始的递增序号; rename 会从已分配最大序号之后继续, 扫描补录参与计算, 删除图片的序号可复用',
       uuid: '随机 UUIDv4; 本次路径生成后固定, 序号递增时不变',
-      rand: '随机 8 位小写字母数字; 本次路径生成后固定, 序号递增时不变',
-      randShort: '随机 {{length}} 位小写字母数字',
-      note: '模板需含内容哈希或 {seq} 且必须以 .{ext} 结尾; 相同 SHA-256 会优先复用已有记录, 序号递增时其他变量保持不变.',
+      syntaxHint: '哈希变量可在名称后加 :x 截取前 x 位, 例如 {md5:2}, {sha256:16}.',
+      note: '模板需包含除 {ext} 外的至少一个变量, 且必须以 .{ext} 结尾; 相同 SHA-256 会优先复用已有记录, 序号递增时其他变量保持不变.',
     },
 
     preview: {
       title: '实时预览',
-      invalid: '填写包含内容哈希变量或 {seq} 的合法模板后显示预览.',
+      invalid: '填写包含除 {ext} 外变量的合法模板后显示预览.',
       failed: '预览失败',
       sampleNote: '预览使用示例值渲染: seq 1, md5 0f1e2d3c4b5a69788796a5b4c3d2e1f0, ext png.',
       urls: '拼接后的域名 URL',

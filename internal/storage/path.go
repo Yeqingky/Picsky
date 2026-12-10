@@ -309,14 +309,6 @@ func renderToken(token string, vars PathVars) (string, error) {
 			return "", fmt.Errorf("变量不支持截断: {%s}", token)
 		}
 		return RandomUUID()
-	case "rand":
-		if hasLimit {
-			if err := validateTruncation("rand", limit); err != nil {
-				return "", err
-			}
-			return randomString(limit)
-		}
-		return randomString(8)
 	default:
 		return "", fmt.Errorf("未知路径变量: {%s}", token)
 	}
@@ -349,8 +341,6 @@ func validateTruncation(name string, limit int) error {
 		max = 64
 	case "sha512":
 		max = 128
-	case "rand":
-		max = 64
 	default:
 		return fmt.Errorf("变量不支持截断: {%s:N}", name)
 	}
@@ -360,7 +350,7 @@ func validateTruncation(name string, limit int) error {
 	return nil
 }
 
-// ValidateTemplate 校验模板: 必须含内容哈希变量或 {seq}, 不允许上跳与绝对路径.
+// ValidateTemplate 校验模板: 必须含除 {ext} 外的至少一个变量, 不允许上跳与绝对路径.
 func ValidateTemplate(template string) error {
 	if strings.TrimSpace(template) == "" {
 		return errors.New("魔法路径模板不能为空")
@@ -386,7 +376,7 @@ func ValidateTemplate(template string) error {
 		}
 	}
 
-	hasContentHash := false
+	requiredVariables := 0
 	sequenceCount := 0
 	for i := 0; i < len(template); {
 		if template[i] != '{' {
@@ -410,11 +400,12 @@ func ValidateTemplate(template string) error {
 			}
 		}
 		switch name {
-		case "md5", "sha256", "sha512":
-			hasContentHash = true
+		case "md5", "sha256", "sha512", "uuid":
+			requiredVariables++
 		case "seq":
 			sequenceCount++
-		case "ext", "uuid", "rand":
+			requiredVariables++
+		case "ext":
 		default:
 			return fmt.Errorf("未知或不允许的路径变量: {%s}", token)
 		}
@@ -423,8 +414,8 @@ func ValidateTemplate(template string) error {
 	if sequenceCount > 1 {
 		return errors.New("魔法路径模板最多包含一个 {seq}")
 	}
-	if !hasContentHash && sequenceCount == 0 {
-		return errors.New("魔法路径模板必须包含内容哈希变量或 {seq}")
+	if requiredVariables == 0 {
+		return errors.New("魔法路径模板必须包含除 {ext} 外的至少一个变量")
 	}
 	if !strings.HasSuffix(template, ".{ext}") {
 		return errors.New("魔法路径模板必须以 .{ext} 结尾")
