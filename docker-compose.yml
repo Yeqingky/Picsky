@@ -1,20 +1,3 @@
-# Picsky 生产部署编排: 预构建镜像 + 随编排提供的 PostgreSQL, 数据目录全部落在宿主机磁盘.
-#
-# 用法:
-#   cp .env.example .env      # 至少填写 PICSKY_SECRET_KEY; 生产部署前请更换默认 PostgreSQL 密码
-#   mkdir -p data postgres_data
-#   docker compose pull && docker compose up -d
-#
-# 目录与权限:
-#   ./data            -> picsky 容器的 /data (上传临时文件); 非 1000 用户请 chown 1000:1000 data
-#   ./postgres_data -> postgres 容器的 /var/lib/postgresql (镜像默认 PGDATA 位于其下);
-#                      PostgreSQL 用户默认 UID 为 70; 初始化属主见下方 volumes 注释
-#                      使用非默认镜像时, 先确认 postgres 用户 UID
-#
-# 数据库:
-#   默认使用本编排内的 PostgreSQL (PICSKY_DB_DRIVER=postgres);
-#   切回单文件 SQLite 时同时设置 PICSKY_DB_DRIVER=sqlite 与 PICSKY_DB_DSN=/data/picsky.db.
-
 services:
   picsky:
     image: ghcr.io/yeqingky/picsky:latest

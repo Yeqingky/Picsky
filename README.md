@@ -1,53 +1,64 @@
-# Picsky
+<p align="center">
+  <img src="web/public/logo.png" width="80" height="80" alt="">
+</p>
 
-运行在服务器上的图片上传中间层与管理系统, 通过 WebUI 和 REST API 对用户提供服务.
-图片写入外部存储后端; 远程分发模式使用对象存储或 CDN 直链, 本地分发模式由 Picsky 从驱动读取内容并通过 `/i` 路由对外分发.
-Picsky 负责认证, 路径生成, 冲突检查, 元数据记录与 URL 返回.
+<h1 align="center">Pail</h1>
 
-当前状态: 后端与 WebUI 已实现 (M1-M6 主体能力), 前端工程位于独立目录 `web/`, 构建产物由 `go:embed` 内嵌进单个二进制.
+<p align="center">
+  基于Go的图床系统和图床客户端. <br>
+</p>
 
-## 快速开始
+<p align="center">
+  <a href="https://pic.yeqing.net/">Demo</a>
+</p>
+
+<div align="center">
+
+[![Stars](https://img.shields.io/github/stars/Yeqingky/Picsky?style=flat)](https://github.com/Yeqingky/Picsky)
+[![Forks](https://img.shields.io/github/forks/Yeqingky/Picsky?style=flat)](https://github.com/Yeqingky/Picsky)
+[![Release](https://img.shields.io/github/v/release/Yeqingky/Picsky?style=flat&sort=semver)](https://github.com/Yeqingky/Picsky/pkgs/container/picsky)
+[![License](https://img.shields.io/github/license/Yeqingky/Picsky?style=flat)](https://mit-license.org/)
+
+</div>
+
+PicSky 是一个运行在服务器上的图床系统, 同时也是一个图床客户端. PicSky 未实现本地存储策略, 未来也不会实现.
+
+支持两种分发方式:
+- 本地 (标准的图床服务端/系统 由PicSky负责分发 将图床存储在后端驱动中)
+- 远程 (标准的图床客户端 类PicList/PicGo 将图床上传到第三方图床或文件夹 由其他服务负责分发)
+
+## 支持的存储策略
+
+| 存储策略 | 分发方式 | 备注 |
+| --- | --- | --- |
+| WebDAV | 本地 / 远程 |  |
+| FTP | 远程 |  |
+| Cloudreve | 远程 | 支持账号密码或 Refresh Token 登录 |
+| 初春图床 | 远程 | API Token 鉴权; 支持远端缩略图 |
+| 异次元店铺系统 | 远程 | Cookie 或账号密码登录; 仅 PNG / JPEG / WebP, 单文件上限 10 MiB |
+| 彩虹外链网盘 | 远程 | 基于公开上传接口 |
+| LittlePan | 远程 | 基于公开上传接口 |
+| 秘塔 | 远程 | 随时失效; 服务端转 WebP; 单文件上限约 200 MiB |
+| Sobot | 远程 | 随时失效; 单文件上限 50 MiB |
+| 思琳中国 | 远程 | 随时失效; 仅 PNG / JPEG / GIF; 单文件上限约 20 MiB |
+
+## Docker-Compose
 
 ```sh
-cp .env.example .env                 # 至少填写 PICSKY_SECRET_KEY; 生产部署前请更换默认 PostgreSQL 密码
-mkdir -p data postgres_data          # picsky 容器以 uid 1000 运行, PostgreSQL 数据目录需单独设置属主
-docker compose up -d                 # 使用 ghcr.io/yeqingky/picsky:latest + 编排内 PostgreSQL
-# 或本地构建
-docker compose -f docker-compose-dev.yml up -d --build
+cp .env.example .env                 # 必须填写 PICSKY_SECRET_KEY
+mkdir -p data postgres_data
+chown 1000:1000 ./data && chown 70:70 ./postgres_data && chmod 750 ./data ./postgres_data
+docker compose up -d
 ```
 
-数据目录 (挂载在宿主机):
+访问 http://localhost:5214 . 部署在服务器上时, 建议使用 Nginx/Caddy 等反向代理; 不要直接将PicSky Http暴露的公网上.
 
-| 宿主目录 | 容器内 | 用途 |
-| --- | --- | --- |
-| `./data` | `/data` | 上传处理期临时文件 (`/data/tmp`); 非 1000 用户请 `sudo chown 1000:1000 data` |
-| `./postgres_data` | `/var/lib/postgresql` | PostgreSQL 数据; 镜像中的 `postgres` 用户默认 uid 70, 启动前按实际镜像确认并设置目录属主 (`sudo chown 70:70 postgres_data && sudo chmod 750 postgres_data`) |
-
-容器编排默认使用 PostgreSQL (`PICSKY_DB_DRIVER=postgres`); 切回单文件 SQLite 时同时设置 `PICSKY_DB_DRIVER=sqlite` 与 `PICSKY_DB_DSN=/data/picsky.db`.
-
-容器生产编排访问 `http://127.0.0.1:5214`; 开发编排与本机运行默认也使用 `http://127.0.0.1:5214`. 首个注册账号自动成为管理员.
-
-本地开发 (不经容器, 默认 SQLite):
+## 本地开发
 
 ```sh
 ./scripts/build.sh                   # 前端 + 后端完整构建 (可选)
 go run ./cmd/picsky                  # 后端, 默认监听 127.0.0.1:5214
 cd web && npm run dev                # 前端 dev server, 代理 /api 到后端
-```
-
-## 架构概览
-
-```mermaid
-flowchart LR
-    C[用户 / App / Web] -->|上传请求| M[Picsky 图片中间层]
-    M -->|生成路径, 检查冲突| M
-    M -->|记录元数据| D[(数据库)]
-    M -->|上传文件| S[外部存储]
-    M -->|返回公开 URL| C
-    S --> CDN[CDN 分发域名]
-    C -.->|远程分发: 读取图片, 不经过 Picsky| CDN
-    C -->|本地分发: 请求分发路径| M
-    M -->|驱动读取对象| S
 ```
 
 ## 主要能力
