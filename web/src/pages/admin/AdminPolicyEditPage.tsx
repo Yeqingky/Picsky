@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import {
-  ArrowLeft,
   Check,
   Download,
   Eye,
@@ -1836,17 +1835,13 @@ export default function AdminPolicyEditPage() {
       <div>
         <PageHeader
           title={isNew ? t('adminPolicies.edit.titleNew') : t('adminPolicies.list.title')}
-          actionsPlacement="bottom"
-          actions={
-            <>
-              <Skeleton className="h-9 w-20 rounded-lg" />
-              <Skeleton className="h-9 w-16 rounded-lg" />
-              <Skeleton className="h-9 w-16 rounded-lg" />
-              <Skeleton className="h-9 w-20 rounded-lg" />
-            </>
-          }
         />
         <PolicyEditorSkeleton tabs={visibleTabs.length} />
+        <div className="mt-8 flex justify-end gap-2">
+          <Skeleton className="h-9 w-20 rounded-lg" />
+          <Skeleton className="h-9 w-16 rounded-lg" />
+          <Skeleton className="h-9 w-16 rounded-lg" />
+        </div>
       </div>
     );
   }
@@ -1942,27 +1937,6 @@ export default function AdminPolicyEditPage() {
           isNew
             ? t('adminPolicies.edit.titleNew')
             : t('adminPolicies.edit.titleEdit', { name: form.name })
-        }
-        actionsPlacement="bottom"
-        actions={
-          <>
-            <Button type="button" variant="ghost" onClick={() => navigate('/admin/policies')}>
-              <ArrowLeft className="size-4" />
-              {t('adminPolicies.edit.back')}
-            </Button>
-            <Button type="button" variant="outline" onClick={() => setImportOpen(true)}>
-              <Upload className="size-4" />
-              {t('adminPolicies.edit.transfer.import')}
-            </Button>
-            <Button type="button" variant="outline" onClick={() => setExportOpen(true)}>
-              <Download className="size-4" />
-              {t('adminPolicies.edit.transfer.export')}
-            </Button>
-            <Button type="submit" disabled={saveMutation.isPending}>
-              <Save className="size-4" />
-              {saveMutation.isPending ? t('common.action.saving') : t('adminPolicies.edit.save')}
-            </Button>
-          </>
         }
       />
 
@@ -3418,6 +3392,25 @@ export default function AdminPolicyEditPage() {
           </div>
         </PolicySection>
       )}
+
+      <div className="mt-8 flex flex-wrap items-center justify-end gap-2">
+        {tab === 'basic' && (
+          <>
+            <Button type="button" variant="outline" onClick={() => setImportOpen(true)}>
+              <Upload className="size-4" />
+              {t('adminPolicies.edit.transfer.import')}
+            </Button>
+            <Button type="button" variant="outline" onClick={() => setExportOpen(true)}>
+              <Download className="size-4" />
+              {t('adminPolicies.edit.transfer.export')}
+            </Button>
+          </>
+        )}
+        <Button type="submit" disabled={saveMutation.isPending}>
+          <Save className="size-4" />
+          {saveMutation.isPending ? t('common.action.saving') : t('adminPolicies.edit.save')}
+        </Button>
+      </div>
 
       <Dialog
         open={twoFactorOpen}

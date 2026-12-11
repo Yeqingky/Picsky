@@ -82,7 +82,6 @@ export const adminPolicies = {
         '公开上传接口无需登录; 上传后隐藏首页展示; 站点删除仅限浏览器会话上传的文件, API 暂不支持删除.',
       acgfaka: '单文件最大 10MB; 仅支持 PNG / JPEG / WebP.',
     },
-    back: '返回列表',
     loadFailed: '存储策略加载失败',
     invalidId: '策略 ID 无效',
     presetFailed: '读取系统设置失败, 已使用内置默认值 ({{template}} / {{conflict}}).',
