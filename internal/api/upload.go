@@ -29,6 +29,7 @@ func (s *Server) handleUpload(c *gin.Context, source string) {
 		s.fail(c, err)
 		return
 	}
+	defer permit.Release()
 	limit := service.UploadLimit(s.svc.Settings, principal.Group)
 	result, err := httpupload.Read(c, s.cfg.TempDir, s.cfg.UploadMemoryLimit, limit)
 	if err != nil {
@@ -70,6 +71,7 @@ func (s *Server) uploadBase64(c *gin.Context) {
 		s.fail(c, err)
 		return
 	}
+	defer permit.Release()
 	limit := service.UploadLimit(s.svc.Settings, principal.Group)
 
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, base64UploadRequestBodyLimit(limit))

@@ -44,6 +44,12 @@ const (
 // DefaultConcurrencyLimit 是存储策略的默认多并发上限.
 const DefaultConcurrencyLimit = 5
 
+// 用户组并发上传限制.
+const (
+	DefaultGroupConcurrencyLimit = 3
+	MaxGroupConcurrencyLimit     = 10
+)
+
 // 维护任务类型.
 const (
 	TaskObjectDelete   = "object_delete"
@@ -72,9 +78,11 @@ type Group struct {
 	QuotaValue       *int64     `json:"quota_value"`
 	MaxFileSizeBytes *int64     `json:"max_file_size_bytes"`
 	UploadRateLimit  *int       `json:"upload_rate_limit"`
-	Sort             int        `gorm:"not null;default:0" json:"sort"`
-	CreatedAt        time.Time  `gorm:"not null" json:"created_at"`
-	UpdatedAt        time.Time  `gorm:"not null" json:"updated_at"`
+	// ConcurrencyLimit 是用户同时发起的上传请求上限.
+	ConcurrencyLimit int       `gorm:"not null;default:3" json:"concurrency_limit"`
+	Sort             int       `gorm:"not null;default:0" json:"sort"`
+	CreatedAt        time.Time `gorm:"not null" json:"created_at"`
+	UpdatedAt        time.Time `gorm:"not null" json:"updated_at"`
 }
 
 // GroupPolicy 是用户组与存储策略的绑定 (白名单).

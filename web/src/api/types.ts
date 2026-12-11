@@ -265,11 +265,12 @@ export interface GlobalFileSizeLimit {
   max_file_size: number;
 }
 
-/** 当前用户组的单文件上限; null 表示继承全局 */
+/** 当前用户组的单文件上限与并发上传上限 */
 export interface GroupFileSizeLimit {
   id: number;
   name: string;
   max_file_size: number | null;
+  concurrency_limit: number;
 }
 
 /** GET /policies: 上传限制与可用策略 */
@@ -357,6 +358,7 @@ export interface AdminGroup {
   quota_value: number | null;
   max_file_size_bytes: number | null;
   upload_rate_limit: number | null;
+  concurrency_limit: number;
   sort: number;
   user_count: number;
   policy_ids: number[];
@@ -373,6 +375,7 @@ export interface AdminGroupWriteRequest {
   quota_value?: number | null;
   max_file_size_bytes?: number | null;
   upload_rate_limit?: number | null;
+  concurrency_limit?: number | null;
   sort?: number;
 }
 

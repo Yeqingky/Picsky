@@ -50,6 +50,9 @@ import { formatBytes, formatNumber } from '../../utils/format';
 /** Radix Select 不支持空字符串值, 用哨兵表示 "不限" */
 const QUOTA_UNLIMITED = '__unlimited__';
 
+/** 用户组并发上传上限; 与后端校验一致 */
+const GROUP_CONCURRENCY_MAX = 10;
+
 /** 体积单位 (1024 进制): 单文件上限默认 MB, 存储空间配额默认 GB */
 const FILE_SIZE_UNITS = ['B', 'KB', 'MB'] as const;
 const STORAGE_UNITS = ['GB', 'MB'] as const;
@@ -447,6 +450,7 @@ function GroupFormDialog({
       ? ''
       : String(group.upload_rate_limit),
   );
+  const [concurrencyLimit, setConcurrencyLimit] = useState(String(group?.concurrency_limit ?? 3));
   const [sort, setSort] = useState(group === undefined ? '0' : String(group.sort));
   const [errors, setErrors] = useState<Partial<Record<string, string>>>({});
 
@@ -484,6 +488,18 @@ function GroupFormDialog({
       }
     }
 
+    if (canUpload) {
+      const value = Number(concurrencyLimit.trim());
+      if (
+        concurrencyLimit.trim() === '' ||
+        !Number.isInteger(value) ||
+        value < 1 ||
+        value > GROUP_CONCURRENCY_MAX
+      ) {
+        next.concurrencyLimit = t('admin.groups.concurrencyLimitInvalid');
+      }
+    }
+
     const numericFields: [string, string][] = [['sort', sort]];
     if (canUpload) {
       numericFields.push(['uploadRateLimit', uploadRateLimit]);
@@ -508,6 +524,7 @@ function GroupFormDialog({
       quota_value: canUpload && quotaMode !== '' ? Number(quotaValue.trim()) : null,
       max_file_size_bytes: canUpload ? parseOptionalNumber(maxFileSize) : null,
       upload_rate_limit: canUpload ? parseOptionalNumber(uploadRateLimit) : null,
+      concurrency_limit: canUpload ? Number(concurrencyLimit.trim()) : null,
       sort: sort.trim() === '' ? 0 : Number(sort.trim()),
     });
   };
@@ -678,6 +695,27 @@ function GroupFormDialog({
                   {errors.uploadRateLimit || t('admin.groups.rateLimitHint')}
                 </p>
               </div>
+            </div>
+          )}
+
+          {canUpload && (
+            <div className="flex flex-col gap-1.5 sm:max-w-xs">
+              <Label htmlFor="admin-group-concurrency-limit">
+                {t('admin.groups.field.concurrencyLimit')}
+              </Label>
+              <Input
+                id="admin-group-concurrency-limit"
+                type="number"
+                min={1}
+                max={GROUP_CONCURRENCY_MAX}
+                step={1}
+                value={concurrencyLimit}
+                aria-invalid={Boolean(errors.concurrencyLimit)}
+                onChange={(event) => setConcurrencyLimit(event.target.value)}
+              />
+              {errors.concurrencyLimit && (
+                <p className="text-destructive text-sm">{errors.concurrencyLimit}</p>
+              )}
             </div>
           )}
 

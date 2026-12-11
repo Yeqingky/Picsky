@@ -135,6 +135,17 @@ func EffectiveUploadRateLimit(group *model.Group) int {
 	return *group.UploadRateLimit
 }
 
+// EffectiveConcurrencyLimit 计算用户同时发起的上传请求上限: 默认 3, 最高 10.
+func EffectiveConcurrencyLimit(group *model.Group) int {
+	if group == nil || group.ConcurrencyLimit < 1 {
+		return model.DefaultGroupConcurrencyLimit
+	}
+	if group.ConcurrencyLimit > model.MaxGroupConcurrencyLimit {
+		return model.MaxGroupConcurrencyLimit
+	}
+	return group.ConcurrencyLimit
+}
+
 // splitFormats 拆分并规范化格式列表 (小写, 去空项).
 func splitFormats(raw string) []string {
 	items := strings.Split(raw, ",")

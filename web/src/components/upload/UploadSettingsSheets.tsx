@@ -1,6 +1,11 @@
+import { useEffect } from 'react';
 import { ImageDown, SlidersHorizontal } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { policiesApi } from '../../api/images';
 import {
+  CONCURRENCY_MAX,
+  CONCURRENCY_MIN,
   DEFAULT_QUALITY_BY_FORMAT,
   QUALITY_MAX,
   QUALITY_MIN,
@@ -9,6 +14,7 @@ import {
 } from '../../hooks/useUploadSettings';
 import type { CompressionFailure, UploadOutputFormat } from '../../hooks/useUploadSettings';
 import { Button } from '../ui/button';
+import { Input } from '../ui/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 import { Label } from '../ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
@@ -165,6 +171,22 @@ export function CompressionSettingsButton() {
 export function UploadSettingsButton() {
   const { t } = useTranslation();
   const settings = useUploadSettings();
+  const { data: catalog } = useQuery({
+    queryKey: ['policies', 'mine'],
+    queryFn: policiesApi.listMine,
+    staleTime: 5 * 60 * 1000,
+  });
+  const maxConcurrency = Math.min(
+    CONCURRENCY_MAX,
+    Math.max(CONCURRENCY_MIN, catalog?.group.concurrency_limit ?? CONCURRENCY_MAX),
+  );
+
+  // 用户组上限降低后收敛已保存的值
+  useEffect(() => {
+    if (settings.concurrency > maxConcurrency) {
+      updateUploadSettings({ concurrency: maxConcurrency });
+    }
+  }, [maxConcurrency, settings.concurrency]);
 
   return (
     <Sheet>
@@ -189,6 +211,31 @@ export function UploadSettingsButton() {
           <SheetDescription>{t('upload.settings.description')}</SheetDescription>
         </SheetHeader>
         <div className="flex flex-1 flex-col gap-5 overflow-y-auto p-4">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="upload-settings-concurrency">{t('upload.settings.concurrency')}</Label>
+            <Input
+              id="upload-settings-concurrency"
+              type="number"
+              min={CONCURRENCY_MIN}
+              max={maxConcurrency}
+              step={1}
+              value={Math.min(settings.concurrency, maxConcurrency)}
+              onChange={(event) => {
+                const next = Number(event.target.value);
+                if (!Number.isFinite(next)) return;
+                updateUploadSettings({
+                  concurrency: Math.min(
+                    maxConcurrency,
+                    Math.max(CONCURRENCY_MIN, Math.round(next)),
+                  ),
+                });
+              }}
+            />
+            <p className="text-muted-foreground text-xs">
+              {t('upload.settings.concurrencyHint', { max: maxConcurrency })}
+            </p>
+          </div>
+
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
               <Label htmlFor="upload-settings-auto" className="font-normal">

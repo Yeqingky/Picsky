@@ -1940,9 +1940,10 @@ func TestAdminEndpointsAndPermissions(t *testing.T) {
 			MaxFileSize int64 `json:"max_file_size"`
 		} `json:"global"`
 		Group *struct {
-			ID          int64  `json:"id"`
-			Name        string `json:"name"`
-			MaxFileSize *int64 `json:"max_file_size"`
+			ID               int64  `json:"id"`
+			Name             string `json:"name"`
+			MaxFileSize      *int64 `json:"max_file_size"`
+			ConcurrencyLimit int    `json:"concurrency_limit"`
 		} `json:"group"`
 		Items []map[string]any `json:"items"`
 	}
@@ -1967,6 +1968,16 @@ func TestAdminEndpointsAndPermissions(t *testing.T) {
 	if catalog.Group == nil || catalog.Group.ID != normalGroupID || catalog.Group.MaxFileSize != nil {
 		t.Errorf("用户组单文件上限应返回组信息且未覆盖全局: %+v", catalog.Group)
 	}
+	if catalog.Group == nil || catalog.Group.ConcurrencyLimit != model.DefaultGroupConcurrencyLimit {
+		t.Errorf("用户组并发上限应返回默认值 %d: %+v", model.DefaultGroupConcurrencyLimit, catalog.Group)
+	}
+
+	tooConcurrent := s.json(http.MethodPatch, fmt.Sprintf("/api/internal/admin/groups/%d", normalGroupID), map[string]any{
+		"concurrency_limit": model.MaxGroupConcurrencyLimit + 1,
+	}, []*http.Cookie{cookie})
+	if tooConcurrent.Status != http.StatusBadRequest {
+		t.Fatalf("用户组并发上限超过最大值应被拒绝, 实际 %d %s", tooConcurrent.Status, string(tooConcurrent.Body))
+	}
 
 	// 用户组上限不能高于系统基线 (测试库基线为 10 MiB).
 	tooLarge := s.json(http.MethodPatch, fmt.Sprintf("/api/internal/admin/groups/%d", normalGroupID), map[string]any{
@@ -1978,6 +1989,7 @@ func TestAdminEndpointsAndPermissions(t *testing.T) {
 
 	limited := s.json(http.MethodPatch, fmt.Sprintf("/api/internal/admin/groups/%d", normalGroupID), map[string]any{
 		"max_file_size_bytes": 5242880,
+		"concurrency_limit":   2,
 	}, []*http.Cookie{cookie})
 	if limited.Status != http.StatusOK {
 		t.Fatalf("设置用户组单文件上限失败: %d %s", limited.Status, string(limited.Body))
@@ -1988,7 +2000,8 @@ func TestAdminEndpointsAndPermissions(t *testing.T) {
 	}
 	var overriddenCatalog struct {
 		Group struct {
-			MaxFileSize *int64 `json:"max_file_size"`
+			MaxFileSize      *int64 `json:"max_file_size"`
+			ConcurrencyLimit int    `json:"concurrency_limit"`
 		} `json:"group"`
 	}
 	if err := json.Unmarshal(overridden.Body, &overriddenCatalog); err != nil {
@@ -1996,6 +2009,9 @@ func TestAdminEndpointsAndPermissions(t *testing.T) {
 	}
 	if overriddenCatalog.Group.MaxFileSize == nil || *overriddenCatalog.Group.MaxFileSize != 5242880 {
 		t.Errorf("用户组覆盖后应返回组单文件上限 5242880: %s", string(overridden.Body))
+	}
+	if overriddenCatalog.Group.ConcurrencyLimit != 2 {
+		t.Errorf("用户组覆盖后应返回并发上限 2: %s", string(overridden.Body))
 	}
 
 	aliceUpload := s.upload("/api/internal/upload", "alice.png", pngContent(t, 9), nil, map[string]string{}, []*http.Cookie{aliceCookie})

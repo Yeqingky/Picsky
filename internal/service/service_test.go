@@ -2490,6 +2490,38 @@ func TestPolicyConcurrencyLimitDefaultsAndUpdates(t *testing.T) {
 	}
 }
 
+func TestPreflightCapsUserUploadConcurrency(t *testing.T) {
+	f := newFixture(t)
+	limit := service.EffectiveConcurrencyLimit(f.admin.Group)
+	if limit != model.DefaultGroupConcurrencyLimit {
+		t.Fatalf("默认用户组并发上限 = %d, 期望 %d", limit, model.DefaultGroupConcurrencyLimit)
+	}
+
+	permits := make([]*service.UploadPermit, 0, limit)
+	for range limit {
+		permit, err := f.svc.Upload.Preflight(f.admin)
+		if err != nil {
+			t.Fatalf("预检失败: %v", err)
+		}
+		permits = append(permits, permit)
+	}
+	_, err := f.svc.Upload.Preflight(f.admin)
+	var apiErr *apperr.Error
+	if !errors.As(err, &apiErr) || apiErr.Status != http.StatusTooManyRequests {
+		t.Fatalf("超过用户并发上限应返回 429, 实际 %v", err)
+	}
+
+	permits[0].Release()
+	permit, err := f.svc.Upload.Preflight(f.admin)
+	if err != nil {
+		t.Fatalf("释放名额后应允许新的预检: %v", err)
+	}
+	defer permit.Release()
+	for _, item := range permits[1:] {
+		item.Release()
+	}
+}
+
 func TestPolicyConcurrencyLimitCapsParallelWrites(t *testing.T) {
 	f := newFixture(t)
 

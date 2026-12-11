@@ -47,6 +47,8 @@ export const upload = {
     button: '设置',
     title: '上传设置',
     description: '设置保存在当前浏览器, 对所有上传生效.',
+    concurrency: '并发数量',
+    concurrencyHint: '范围 1-{{max}}, 上限由用户组决定.',
     autoUpload: '自动上传',
     autoUploadHint: '关闭时选择文件后需手动点击开始上传.',
     failure: '压缩失败处理',

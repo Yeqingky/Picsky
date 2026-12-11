@@ -213,9 +213,10 @@ func (s *Server) userPolicies(c *gin.Context) {
 	response := gin.H{
 		"global": gin.H{"max_file_size": service.SystemMaxFileSize(s.svc.Settings)},
 		"group": gin.H{
-			"id":            principal.Group.ID,
-			"name":          principal.Group.Name,
-			"max_file_size": principal.Group.MaxFileSizeBytes,
+			"id":                principal.Group.ID,
+			"name":              principal.Group.Name,
+			"max_file_size":     principal.Group.MaxFileSizeBytes,
+			"concurrency_limit": service.EffectiveConcurrencyLimit(principal.Group),
 		},
 		"items": items,
 	}

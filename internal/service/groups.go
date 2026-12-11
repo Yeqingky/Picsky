@@ -3,6 +3,7 @@ package service
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 
 	"gorm.io/gorm"
@@ -54,6 +55,7 @@ type GroupInput struct {
 	QuotaValue       OptionalField[int64]  `json:"quota_value"`
 	MaxFileSizeBytes OptionalField[int64]  `json:"max_file_size_bytes"`
 	UploadRateLimit  OptionalField[int]    `json:"upload_rate_limit"`
+	ConcurrencyLimit OptionalField[int]    `json:"concurrency_limit"`
 	Sort             OptionalField[int]    `json:"sort"`
 	PolicyIDs        []int64               `json:"policy_ids"`
 }
@@ -122,6 +124,10 @@ func (g *Groups) Create(in GroupInput, actor *Principal, ip, userAgent string) (
 	quotaValue := in.QuotaValue.Value
 	maxFileSize := in.MaxFileSizeBytes.Value
 	rateLimit := in.UploadRateLimit.Value
+	concurrency := model.DefaultGroupConcurrencyLimit
+	if in.ConcurrencyLimit.Value != nil {
+		concurrency = *in.ConcurrencyLimit.Value
+	}
 	if !permissions.Has(model.PermUpload) {
 		quotaMode, quotaValue, maxFileSize, rateLimit = nil, nil, nil, nil
 	}
@@ -134,6 +140,7 @@ func (g *Groups) Create(in GroupInput, actor *Principal, ip, userAgent string) (
 		QuotaValue:       quotaValue,
 		MaxFileSizeBytes: maxFileSize,
 		UploadRateLimit:  rateLimit,
+		ConcurrencyLimit: concurrency,
 		Sort:             sort,
 		CreatedAt:        nowUTC(),
 		UpdatedAt:        nowUTC(),
@@ -217,6 +224,15 @@ func (g *Groups) Update(id int64, in GroupInput, actor *Principal, ip, userAgent
 	if in.UploadRateLimit.Set {
 		rateLimit = in.UploadRateLimit.Value
 	}
+	concurrency := group.ConcurrencyLimit
+	if in.ConcurrencyLimit.Set {
+		concurrency = model.DefaultGroupConcurrencyLimit
+		if in.ConcurrencyLimit.Value != nil {
+			concurrency = *in.ConcurrencyLimit.Value
+		}
+	} else if concurrency < 1 {
+		concurrency = model.DefaultGroupConcurrencyLimit
+	}
 	if quotaMode == nil {
 		quotaValue = nil
 	}
@@ -232,6 +248,7 @@ func (g *Groups) Update(id int64, in GroupInput, actor *Principal, ip, userAgent
 		"quota_value":         quotaValue,
 		"max_file_size_bytes": maxFileSize,
 		"upload_rate_limit":   rateLimit,
+		"concurrency_limit":   concurrency,
 		"sort":                sort,
 		"updated_at":          nowUTC(),
 	}
@@ -427,6 +444,14 @@ func (g *Groups) validate(in *GroupInput, group *model.Group) (model.Permission,
 	}
 	if in.UploadRateLimit.Set && in.UploadRateLimit.Value != nil && *in.UploadRateLimit.Value < 0 {
 		return 0, apperr.ErrInvalidRequest.WithMessage("上传速率限制不能为负数")
+	}
+	if in.ConcurrencyLimit.Set && in.ConcurrencyLimit.Value != nil {
+		value := *in.ConcurrencyLimit.Value
+		if value < 1 || value > model.MaxGroupConcurrencyLimit {
+			return 0, apperr.ErrInvalidRequest.WithMessage(
+				fmt.Sprintf("多并发上限必须在 1-%d 之间", model.MaxGroupConcurrencyLimit),
+			)
+		}
 	}
 	if in.Sort.Set && in.Sort.Value != nil && *in.Sort.Value < 0 {
 		return 0, apperr.ErrInvalidRequest.WithMessage("排序不能为负数")

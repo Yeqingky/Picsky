@@ -15,7 +15,7 @@ import (
 )
 
 // schemaVersion 是当前迁移版本, 每次结构变更递增并追加一个迁移函数.
-const schemaVersion = 22
+const schemaVersion = 23
 
 // SchemaMigration 记录已应用的迁移版本.
 type SchemaMigration struct {
@@ -273,6 +273,15 @@ var steps = map[int]func(*gorm.DB) error{
 		return db.Model(&model.StoragePolicy{}).
 			Where("concurrency_limit <= ? OR concurrency_limit IS NULL", 0).
 			Update("concurrency_limit", model.DefaultConcurrencyLimit).Error
+	},
+	23: func(db *gorm.DB) error {
+		// 用户组多并发上限: 旧组统一回填默认值.
+		if err := db.AutoMigrate(&model.Group{}); err != nil {
+			return err
+		}
+		return db.Model(&model.Group{}).
+			Where("concurrency_limit <= ? OR concurrency_limit IS NULL", 0).
+			Update("concurrency_limit", model.DefaultGroupConcurrencyLimit).Error
 	},
 }
 

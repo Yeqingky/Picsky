@@ -49,22 +49,26 @@ type Upload struct {
 
 	pathKeyMu sync.Mutex
 	pathKeys  map[string]*pathKeyLock
+
+	userConcurrencyMu sync.Mutex
+	userConcurrency   map[int64]int
 }
 
 // NewUpload 创建上传服务.
 func NewUpload(database *gorm.DB, cfg *config.Config, settings *Settings, audit *Audit, policies *Policies, log *slog.Logger) *Upload {
 	return &Upload{
-		db:             database,
-		cfg:            cfg,
-		settings:       settings,
-		audit:          audit,
-		limiter:        NewRateLimiter(time.Minute),
-		policies:       policies,
-		pathLocks:      make(map[int64]*sync.Mutex),
-		concurrency:    make(map[int64]*policyConcurrency),
-		contentPending: make(map[string]chan struct{}),
-		pathKeys:       make(map[string]*pathKeyLock),
-		log:            log,
+		db:              database,
+		cfg:             cfg,
+		settings:        settings,
+		audit:           audit,
+		limiter:         NewRateLimiter(time.Minute),
+		policies:        policies,
+		pathLocks:       make(map[int64]*sync.Mutex),
+		concurrency:     make(map[int64]*policyConcurrency),
+		contentPending:  make(map[string]chan struct{}),
+		pathKeys:        make(map[string]*pathKeyLock),
+		userConcurrency: make(map[int64]int),
+		log:             log,
 	}
 }
 
@@ -124,9 +128,23 @@ type UploadRequest struct {
 
 // UploadPermit 是在读取请求体前预留的单次上传许可.
 type UploadPermit struct {
-	upload *Upload
-	userID int64
-	used   atomic.Bool
+	upload      *Upload
+	userID      int64
+	used        atomic.Bool
+	release     func()
+	releaseOnce sync.Once
+}
+
+// Release 释放预检占用的用户并发名额; 重复调用无副作用.
+func (p *UploadPermit) Release() {
+	if p == nil {
+		return
+	}
+	p.releaseOnce.Do(func() {
+		if p.release != nil {
+			p.release()
+		}
+	})
 }
 
 // UploadResult 是上传结果.
@@ -150,7 +168,38 @@ func (u *Upload) Preflight(principal *Principal) (*UploadPermit, error) {
 	if err := u.allowRateLimit(principal); err != nil {
 		return nil, err
 	}
-	return &UploadPermit{upload: u, userID: principal.User.ID}, nil
+	release, err := u.acquireUserConcurrency(principal.User.ID, EffectiveConcurrencyLimit(principal.Group))
+	if err != nil {
+		return nil, err
+	}
+	return &UploadPermit{upload: u, userID: principal.User.ID, release: release}, nil
+}
+
+// acquireUserConcurrency 占用一个用户并发上传名额; 超过上限返回 429.
+func (u *Upload) acquireUserConcurrency(userID int64, limit int) (func(), error) {
+	if limit <= 0 {
+		return func() {}, nil
+	}
+	u.userConcurrencyMu.Lock()
+	current := u.userConcurrency[userID]
+	if current >= limit {
+		u.userConcurrencyMu.Unlock()
+		return nil, apperr.ErrRateLimited.
+			WithMessage("并发上传数超过用户组上限").
+			WithDetails(map[string]any{"concurrency_limit": limit})
+	}
+	u.userConcurrency[userID] = current + 1
+	u.userConcurrencyMu.Unlock()
+
+	return func() {
+		u.userConcurrencyMu.Lock()
+		if current := u.userConcurrency[userID]; current <= 1 {
+			delete(u.userConcurrency, userID)
+		} else {
+			u.userConcurrency[userID] = current - 1
+		}
+		u.userConcurrencyMu.Unlock()
+	}, nil
 }
 
 func (u *Upload) allowRateLimit(principal *Principal) error {

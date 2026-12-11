@@ -22,10 +22,14 @@ export interface UploadSettings {
   autoUpload: boolean;
   /** 压缩失败时的处理方式 */
   failure: CompressionFailure;
+  /** 同时上传的文件数, 受用户组上限约束 */
+  concurrency: number;
 }
 
 export const QUALITY_MIN = 50;
 export const QUALITY_MAX = 100;
+export const CONCURRENCY_MIN = 1;
+export const CONCURRENCY_MAX = 10;
 
 /** 各输出格式的默认压缩率; 切换格式时同步应用 */
 export const DEFAULT_QUALITY_BY_FORMAT: Record<UploadOutputFormat, number> = {
@@ -43,6 +47,7 @@ export const UPLOAD_SETTINGS_DEFAULTS: UploadSettings = {
   keepOriginal: true,
   autoUpload: false,
   failure: 'upload',
+  concurrency: 3,
 };
 
 const FORMATS: readonly UploadOutputFormat[] = ['jpg', 'jpeg', 'webp', 'avif'];
@@ -56,6 +61,12 @@ function clampQuality(value: unknown): number {
   return Math.min(QUALITY_MAX, Math.max(QUALITY_MIN, Math.round(parsed)));
 }
 
+function clampConcurrency(value: unknown): number {
+  const parsed = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(parsed)) return UPLOAD_SETTINGS_DEFAULTS.concurrency;
+  return Math.min(CONCURRENCY_MAX, Math.max(CONCURRENCY_MIN, Math.round(parsed)));
+}
+
 function sanitize(patch: Partial<UploadSettings>): UploadSettings {
   const merged = { ...UPLOAD_SETTINGS_DEFAULTS, ...patch };
   return {
@@ -66,6 +77,7 @@ function sanitize(patch: Partial<UploadSettings>): UploadSettings {
     keepOriginal: Boolean(merged.keepOriginal),
     autoUpload: Boolean(merged.autoUpload),
     failure: FAILURES.find((value) => value === merged.failure) ?? UPLOAD_SETTINGS_DEFAULTS.failure,
+    concurrency: clampConcurrency(merged.concurrency),
   };
 }
 

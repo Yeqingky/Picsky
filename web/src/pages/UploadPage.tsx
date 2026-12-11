@@ -8,7 +8,7 @@ import { policiesApi } from '../api/images';
 import { uploadApi } from '../api/upload';
 import type { PolicySummary } from '../api/types';
 import { useAuth } from '../hooks/useAuth';
-import { useUploadSettings } from '../hooks/useUploadSettings';
+import { CONCURRENCY_MAX, CONCURRENCY_MIN, useUploadSettings } from '../hooks/useUploadSettings';
 import type { UploadOutputFormat } from '../hooks/useUploadSettings';
 import { compressImage } from '../lib/imageCompression';
 import { isAnimatedImage } from '../utils/imageAnimation';
@@ -119,7 +119,7 @@ export default function UploadPage() {
   const [filter, setFilter] = useState<UploadFilter>('all');
   const [copyFormat, setCopyFormat] = useState<CopyFormat>('direct');
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const runningRef = useRef(false);
+  const activeRef = useRef<Set<string>>(new Set());
   const dragDepthRef = useRef(0);
 
   const { data: catalog, isPending: policiesPending } = useQuery({
@@ -268,16 +268,15 @@ export default function UploadPage() {
     };
   }, [canUpload, addFiles]);
 
-  // 串行处理队列: 压缩 -> 上传 (失败可重试)
-  useEffect(() => {
-    if (!canUpload || runningRef.current || policyId === null) return;
-    const next = queue.find((item) => item.status === 'pending' && item.armed);
-    if (!next) return;
+  // 并发处理队列: 压缩 -> 上传 (失败可重试), 同时在途数量受用户组上限约束
+  const groupConcurrency = Math.min(
+    CONCURRENCY_MAX,
+    Math.max(CONCURRENCY_MIN, catalog?.group.concurrency_limit ?? CONCURRENCY_MAX),
+  );
+  const concurrency = Math.min(settings.concurrency, groupConcurrency);
 
-    runningRef.current = true;
-    const targetPolicy = policyId;
-
-    void (async () => {
+  const processItem = useCallback(
+    async (next: UploadItem, targetPolicy: number) => {
       let payload = uploadItemPayload(next);
       try {
         if (next.uploadFile === undefined && settings.compression) {
@@ -373,21 +372,26 @@ export default function UploadPage() {
                 : t('upload.error.uploadFailed'),
         });
       } finally {
-        runningRef.current = false;
+        activeRef.current.delete(next.id);
       }
-    })();
-  }, [
-    queue,
-    canUpload,
-    policyId,
-    updateItem,
-    t,
-    settings,
-    policyFormats,
-    fileSizeError,
-    compressionFormat,
-    formatOverride,
-  ]);
+    },
+    [updateItem, t, settings, policyFormats, fileSizeError, compressionFormat, formatOverride],
+  );
+
+  useEffect(() => {
+    if (!canUpload || policyId === null) return;
+    let slots = concurrency - activeRef.current.size;
+    if (slots <= 0) return;
+    const started: UploadItem[] = [];
+    for (const item of queue) {
+      if (slots <= 0) break;
+      if (item.status !== 'pending' || !item.armed || activeRef.current.has(item.id)) continue;
+      activeRef.current.add(item.id);
+      started.push(item);
+      slots -= 1;
+    }
+    for (const item of started) void processItem(item, policyId);
+  }, [queue, canUpload, policyId, concurrency, processItem]);
 
   const stats = useMemo(() => {
     let bytes = 0;
