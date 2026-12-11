@@ -41,6 +41,9 @@ const (
 	DistributionRemote = "remote"
 )
 
+// DefaultConcurrencyLimit 是存储策略的默认多并发上限.
+const DefaultConcurrencyLimit = 5
+
 // 维护任务类型.
 const (
 	TaskObjectDelete   = "object_delete"
@@ -91,7 +94,9 @@ type StoragePolicy struct {
 	ConflictPolicy   string `gorm:"size:16;not null;default:'rename'" json:"conflict_policy"`
 	ReuseReleasedSeq bool   `gorm:"not null;default:false" json:"reuse_released_seq"`
 	// MaxFileSizeBytes 是策略级单对象上限 (字节); 0 表示沿用驱动上限, 永不高于驱动声明值.
-	MaxFileSizeBytes int64     `gorm:"not null;default:0" json:"max_file_size_bytes"`
+	MaxFileSizeBytes int64 `gorm:"not null;default:0" json:"max_file_size_bytes"`
+	// ConcurrencyLimit 是同一存储策略同时执行外部写入的最大上传数.
+	ConcurrencyLimit int       `gorm:"not null;default:5" json:"concurrency_limit"`
 	Hint             string    `gorm:"type:text;not null;default:''" json:"hint"`
 	Config           string    `gorm:"type:text;not null;default:'{}'" json:"config"`
 	Secrets          string    `gorm:"type:text" json:"-"`

@@ -2468,6 +2468,127 @@ func TestConcurrentSameContentChargedOnce(t *testing.T) {
 	}
 }
 
+func TestPolicyConcurrencyLimitDefaultsAndUpdates(t *testing.T) {
+	f := newFixture(t)
+	policy := f.createPolicy("并发上限默认值", "{md5}.{ext}", model.ConflictRename)
+	if policy.ConcurrencyLimit != model.DefaultConcurrencyLimit {
+		t.Fatalf("新策略多并发上限 = %d, 期望 %d", policy.ConcurrencyLimit, model.DefaultConcurrencyLimit)
+	}
+
+	limit := 2
+	updated, err := f.svc.Policies.Update(policy.ID, service.PolicyInput{ConcurrencyLimit: &limit}, f.admin, "127.0.0.1", "test-agent")
+	if err != nil {
+		t.Fatalf("更新多并发上限失败: %v", err)
+	}
+	if updated.ConcurrencyLimit != limit {
+		t.Fatalf("更新后多并发上限 = %d, 期望 %d", updated.ConcurrencyLimit, limit)
+	}
+
+	invalid := 0
+	if _, err := f.svc.Policies.Update(policy.ID, service.PolicyInput{ConcurrencyLimit: &invalid}, f.admin, "127.0.0.1", "test-agent"); err == nil {
+		t.Fatal("多并发上限 0 应被拒绝")
+	}
+}
+
+func TestPolicyConcurrencyLimitCapsParallelWrites(t *testing.T) {
+	f := newFixture(t)
+
+	var (
+		mu        sync.Mutex
+		active    int
+		maxActive int
+	)
+	entered := make(chan struct{}, 8)
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		switch req.Method {
+		case http.MethodHead:
+			w.WriteHeader(http.StatusNotFound)
+		case http.MethodPut:
+			_, _ = io.Copy(io.Discard, req.Body)
+			mu.Lock()
+			active++
+			if active > maxActive {
+				maxActive = active
+			}
+			mu.Unlock()
+			entered <- struct{}{}
+			<-release
+			mu.Lock()
+			active--
+			mu.Unlock()
+			w.WriteHeader(http.StatusCreated)
+		default:
+			w.WriteHeader(http.StatusMethodNotAllowed)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	const limit = 2
+	policy, err := f.svc.Policies.Create(service.PolicyInput{
+		Name:             "并发上限写入",
+		Type:             "webdav",
+		Enabled:          new(true),
+		PathTemplate:     "{md5}.{ext}",
+		ConflictPolicy:   model.ConflictRename,
+		ConcurrencyLimit: new(limit),
+		Config:           map[string]string{"endpoint": server.URL},
+		URLs: []service.URLInput{
+			{Alias: "cdn", URL: "https://cdn.example.com/image/", IsDefault: true},
+		},
+	}, f.admin, "127.0.0.1", "test-agent")
+	if err != nil {
+		t.Fatalf("创建策略失败: %v", err)
+	}
+	if policy.ConcurrencyLimit != limit {
+		t.Fatalf("策略多并发上限 = %d, 期望 %d", policy.ConcurrencyLimit, limit)
+	}
+
+	const workers = 5
+	var wait sync.WaitGroup
+	uploadErrors := make(chan error, workers)
+	for index := range workers {
+		index := index
+		wait.Add(1)
+		go func() {
+			defer wait.Done()
+			_, uploadErr := f.upload(f.admin, &policy.ID, fmt.Sprintf("c%d.png", index), pngBytes(t, 700+index, 8, 8))
+			uploadErrors <- uploadErr
+		}()
+	}
+
+	// 上限内的 PUT 必须到达后端; 第 limit+1 个请求阻塞在信号量, 不会进入 PUT.
+	reached := 0
+	timeout := time.After(5 * time.Second)
+	for reached < limit {
+		select {
+		case <-entered:
+			reached++
+		case <-timeout:
+			close(release)
+			wait.Wait()
+			t.Fatalf("并发上限内的 PUT 未按时到达后端, 实际 %d", reached)
+		}
+	}
+	close(release)
+	wait.Wait()
+	close(uploadErrors)
+	for uploadErr := range uploadErrors {
+		if uploadErr != nil {
+			t.Fatalf("并发上传失败: %v", uploadErr)
+		}
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if maxActive > limit {
+		t.Fatalf("后端并发 PUT = %d, 超过上限 %d", maxActive, limit)
+	}
+	if maxActive != limit {
+		t.Fatalf("后端并发 PUT = %d, 期望达到上限 %d", maxActive, limit)
+	}
+}
+
 // md5RelPath 按默认模板推导相对路径, 用于断言对象键.
 func md5RelPath(content []byte) string {
 	sum := md5.Sum(content)

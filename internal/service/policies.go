@@ -31,6 +31,9 @@ const (
 	scanPreflightTimeout = 20 * time.Second
 )
 
+// maxPolicyConcurrency 是策略多并发上限的最大值.
+const maxPolicyConcurrency = 64
+
 // Policies 管理存储策略, 分发域名, 路径渲染与扫描补录.
 type Policies struct {
 	db       *gorm.DB
@@ -69,7 +72,9 @@ type PolicyInput struct {
 	ConflictPolicy   string  `json:"conflict_policy"`
 	ReuseReleasedSeq *bool   `json:"reuse_released_seq"`
 	// MaxFileSizeBytes 是策略级单对象上限 (字节); 0 表示不限. 不能超过驱动声明与系统基线.
-	MaxFileSizeBytes *int64            `json:"max_file_size_bytes"`
+	MaxFileSizeBytes *int64 `json:"max_file_size_bytes"`
+	// ConcurrencyLimit 是策略允许同时执行外部写入的最大上传数.
+	ConcurrencyLimit *int              `json:"concurrency_limit"`
 	Config           map[string]string `json:"config"`
 	Secrets          map[string]string `json:"secrets"`
 	URLs             []URLInput        `json:"urls"`
@@ -462,6 +467,11 @@ func (p *Policies) Validate(in *PolicyInput, policy *model.StoragePolicy) error 
 		return apperr.ErrInvalidRequest.WithMessage("该存储驱动不支持本地分发")
 	}
 	in.Distribution = mode
+	if in.ConcurrencyLimit != nil && (*in.ConcurrencyLimit < 1 || *in.ConcurrencyLimit > maxPolicyConcurrency) {
+		return apperr.ErrInvalidRequest.WithMessage(
+			fmt.Sprintf("多并发上限必须在 1-%d 之间", maxPolicyConcurrency),
+		)
+	}
 	if in.MaxFileSizeBytes != nil {
 		limit := *in.MaxFileSizeBytes
 		if limit < 0 {
@@ -709,6 +719,10 @@ func (p *Policies) Create(in PolicyInput, actor *Principal, ip, userAgent string
 	if in.MaxFileSizeBytes != nil {
 		maxFileSize = *in.MaxFileSizeBytes
 	}
+	concurrency := model.DefaultConcurrencyLimit
+	if in.ConcurrencyLimit != nil {
+		concurrency = *in.ConcurrencyLimit
+	}
 	policy := model.StoragePolicy{
 		Name:             in.Name,
 		Type:             in.Type,
@@ -718,6 +732,7 @@ func (p *Policies) Create(in PolicyInput, actor *Principal, ip, userAgent string
 		ConflictPolicy:   in.ConflictPolicy,
 		ReuseReleasedSeq: reuseReleased,
 		MaxFileSizeBytes: maxFileSize,
+		ConcurrencyLimit: concurrency,
 		Hint:             hint,
 		Config:           string(configJSON),
 		Secrets:          secrets,
@@ -894,6 +909,12 @@ func (p *Policies) Update(id int64, in PolicyInput, actor *Principal, ip, userAg
 	if in.MaxFileSizeBytes != nil {
 		maxFileSize = *in.MaxFileSizeBytes
 	}
+	concurrency := policy.ConcurrencyLimit
+	if in.ConcurrencyLimit != nil {
+		concurrency = *in.ConcurrencyLimit
+	} else if concurrency < 1 {
+		concurrency = model.DefaultConcurrencyLimit
+	}
 	updates := map[string]any{
 		"name":                in.Name,
 		"type":                in.Type,
@@ -904,6 +925,7 @@ func (p *Policies) Update(id int64, in PolicyInput, actor *Principal, ip, userAg
 		"conflict_policy":     in.ConflictPolicy,
 		"reuse_released_seq":  reuseReleased,
 		"max_file_size_bytes": maxFileSize,
+		"concurrency_limit":   concurrency,
 		"config":              string(configJSON),
 		"secrets":             secrets,
 		"sort":                sortOrder,

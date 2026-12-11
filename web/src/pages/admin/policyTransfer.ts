@@ -32,6 +32,8 @@ export interface PolicyTransferSource {
   reuseReleasedSeq: boolean;
   /** 策略级单文件上限 (字节); '' 表示沿用驱动上限 */
   maxFileSize: string;
+  /** 同一策略同时执行存储写入的最大上传数 */
+  concurrencyLimit: string;
   urls: PolicyTransferUrl[];
 }
 
@@ -45,6 +47,7 @@ export interface PolicyTransferPayload {
   conflict_policy: ConflictPolicy;
   reuse_released_seq: boolean;
   max_file_size_bytes: number;
+  concurrency_limit: number;
   config: { endpoint: string; bucket_id?: string; directory?: string; auto_login?: string };
   secrets?: {
     username?: string;
@@ -83,6 +86,7 @@ export interface PolicyTransferResult {
   reuseReleasedSeq?: boolean;
   /** 策略级单文件上限 (字节); 0 表示沿用驱动上限 */
   maxFileSizeBytes?: number;
+  concurrencyLimit?: number;
   urls?: PolicyTransferUrl[];
 }
 
@@ -163,6 +167,8 @@ export function buildPolicyTransferPayload(source: PolicyTransferSource): Policy
     conflict_policy: source.conflictPolicy,
     reuse_released_seq: source.reuseReleasedSeq,
     max_file_size_bytes: source.maxFileSize.trim() === '' ? 0 : Number(source.maxFileSize.trim()),
+    concurrency_limit:
+      source.concurrencyLimit.trim() === '' ? 5 : Number(source.concurrencyLimit.trim()),
     config: { endpoint: source.endpoint },
     urls: source.urls.map((row, index) => ({
       alias: row.alias,
@@ -279,6 +285,15 @@ export function parsePolicyTransfer(
       throw new PolicyTransferError('field', 'max_file_size_bytes');
     }
     result.maxFileSizeBytes = Math.floor(value);
+    recognized += 1;
+  }
+
+  if (root.concurrency_limit !== undefined) {
+    const value = root.concurrency_limit;
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > 64) {
+      throw new PolicyTransferError('field', 'concurrency_limit');
+    }
+    result.concurrencyLimit = value;
     recognized += 1;
   }
 

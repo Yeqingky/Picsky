@@ -30,28 +30,41 @@ const MaxUploadSize int64 = 2 << 30
 
 // Upload 实现上传流程: 校验, 哈希层与路径层冲突检查, 外部写入, 记录入库与配额计费.
 type Upload struct {
-	db         *gorm.DB
-	cfg        *config.Config
-	settings   *Settings
-	audit      *Audit
-	limiter    *RateLimiter
-	policies   *Policies
-	log        *slog.Logger
+	db       *gorm.DB
+	cfg      *config.Config
+	settings *Settings
+	audit    *Audit
+	limiter  *RateLimiter
+	policies *Policies
+	log      *slog.Logger
+
 	pathLockMu sync.Mutex
 	pathLocks  map[int64]*sync.Mutex
+
+	concurrencyMu sync.Mutex
+	concurrency   map[int64]*policyConcurrency
+
+	contentMu      sync.Mutex
+	contentPending map[string]chan struct{}
+
+	pathKeyMu sync.Mutex
+	pathKeys  map[string]*pathKeyLock
 }
 
 // NewUpload 创建上传服务.
 func NewUpload(database *gorm.DB, cfg *config.Config, settings *Settings, audit *Audit, policies *Policies, log *slog.Logger) *Upload {
 	return &Upload{
-		db:        database,
-		cfg:       cfg,
-		settings:  settings,
-		audit:     audit,
-		limiter:   NewRateLimiter(time.Minute),
-		policies:  policies,
-		pathLocks: make(map[int64]*sync.Mutex),
-		log:       log,
+		db:             database,
+		cfg:            cfg,
+		settings:       settings,
+		audit:          audit,
+		limiter:        NewRateLimiter(time.Minute),
+		policies:       policies,
+		pathLocks:      make(map[int64]*sync.Mutex),
+		concurrency:    make(map[int64]*policyConcurrency),
+		contentPending: make(map[string]chan struct{}),
+		pathKeys:       make(map[string]*pathKeyLock),
+		log:            log,
 	}
 }
 
@@ -236,6 +249,13 @@ func (u *Upload) Upload(ctx context.Context, req UploadRequest) (*UploadResult, 
 		}
 	}
 
+	// 同一去重集合内的相同内容串行: 并发相同内容只写一次外部对象, 等待者复用已有记录.
+	releaseContent, err := u.acquireContentUpload(ctx, contentScope(policy), sums.SHA256)
+	if err != nil {
+		return nil, apperr.ErrInternal.WithMessage("等待相同内容上传失败: " + err.Error())
+	}
+	defer releaseContent()
+
 	// 冲突检查第一层: 远程策略在同策略内按内容去重; 本地策略共享同一套去重集合.
 	existing, err := u.contentRecordForUpload(policy, sums.SHA256)
 	if err != nil {
@@ -255,114 +275,169 @@ func (u *Upload) Upload(ctx context.Context, req UploadRequest) (*UploadResult, 
 	if err != nil {
 		return nil, apperr.ErrInternal.WithMessage("魔法路径渲染失败: " + err.Error())
 	}
-	// 序号策略与重命名上传在策略内串行; 本地策略共用全局路径锁, 避免跨策略写入相同魔法路径.
-	if local || policy.ConflictPolicy == model.ConflictRename || renderer.HasSequence() {
-		lockID := policy.ID
-		if local {
-			lockID = 0
+	// 存储写入并发上限: 同一策略同时执行的外部操作不超过配置值.
+	concurrency := policy.ConcurrencyLimit
+	if concurrency <= 0 {
+		concurrency = model.DefaultConcurrencyLimit
+	}
+	releaseConcurrency := u.acquirePolicyConcurrency(policy.ID, concurrency)
+	defer releaseConcurrency()
+
+	prefixDir := storagePrefix(policy)
+	lockPath := local || policy.ConflictPolicy == model.ConflictRename || renderer.HasSequence()
+	lockID := policy.ID
+	if local {
+		lockID = 0
+	}
+
+	type pathCandidate struct {
+		reuse     *model.Image
+		relPath   string
+		objectKey string
+	}
+
+	// 路径选择: 序号分配与 rename 递增在策略路径锁内完成, 避免并发选择同一路径.
+	selectPath := func() (pathCandidate, error) {
+		unlockPath := func() {}
+		if lockPath {
+			unlockPath = u.lockPolicyPath(lockID)
 		}
-		unlock := u.lockPolicyPath(lockID)
-		defer unlock()
+		defer unlockPath()
 
 		concurrentExisting, err := u.contentRecordForUpload(policy, sums.SHA256)
 		if err != nil {
-			return nil, err
+			return pathCandidate{}, err
 		}
 		if concurrentExisting != nil {
-			return u.reuseRecord(req, policy, defaultURL, urls, concurrentExisting)
+			return pathCandidate{reuse: concurrentExisting}, nil
+		}
+
+		sequence := uint64(0)
+		fromReleased := false
+		excludedSequences := map[uint64]struct{}{}
+		if renderer.HasSequence() {
+			allocation, err := allocatePolicySequence(u.db, policy, excludedSequences)
+			if err != nil {
+				return pathCandidate{}, err
+			}
+			sequence, fromReleased = allocation.Value, allocation.FromReleased
+		}
+		relPath, err := renderer.Render(sequence)
+		if err != nil {
+			return pathCandidate{}, apperr.ErrInternal.WithMessage("魔法路径渲染失败: " + err.Error())
+		}
+		for {
+			objectKey := storage.WithPrefix(prefixDir, relPath)
+			conflictRecord, err := u.recordAtPath(policy, relPath, objectKey)
+			if err != nil {
+				return pathCandidate{}, err
+			}
+			objectExists := conflictRecord != nil
+			if conflictRecord == nil && caps.Has(storage.CapStat) {
+				if _, statErr := adapter.Stat(ctx, objectKey); statErr == nil {
+					objectExists = true
+				} else if !errors.Is(statErr, storage.ErrNotFound) {
+					u.log.Warn("冲突检查时查询外部对象失败", "object_key", objectKey, "error", statErr)
+				}
+			}
+			if !objectExists {
+				return pathCandidate{relPath: relPath, objectKey: objectKey}, nil
+			}
+			if conflictRecord != nil && conflictRecord.SHA256 == sums.SHA256 {
+				return pathCandidate{reuse: conflictRecord}, nil
+			}
+			if conflictRecord == nil {
+				// 对象已存在但记录尚不可见: 可能是并发上传相同内容, 先按内容再确认一次.
+				contentRecord, err := u.contentRecordForUser(policy, sums.SHA256, user.ID)
+				if err != nil {
+					return pathCandidate{}, err
+				}
+				if contentRecord != nil {
+					return pathCandidate{reuse: contentRecord}, nil
+				}
+			}
+
+			switch policy.ConflictPolicy {
+			case model.ConflictSkip:
+				return pathCandidate{}, apperr.ErrPathConflict.WithDetails(map[string]any{
+					"object_key": objectKey,
+					"policy":     policy.ConflictPolicy,
+				})
+			case model.ConflictRename:
+				if renderer.HasSequence() {
+					if fromReleased {
+						if err := releasePolicySequence(u.db, policy, sequence); err != nil {
+							u.log.Warn("归还未使用的释放序号失败", "policy_id", policy.ID, "sequence", sequence, "error", err)
+						}
+						excludedSequences[sequence] = struct{}{}
+					}
+					allocation, err := allocatePolicySequence(u.db, policy, excludedSequences)
+					if err != nil {
+						return pathCandidate{}, err
+					}
+					sequence, fromReleased = allocation.Value, allocation.FromReleased
+				} else if sequence == 0 {
+					prefix, suffix := renderer.SequencePattern()
+					maxSequence, err := u.maxPathSequence(policy, prefix, suffix)
+					if err != nil {
+						return pathCandidate{}, err
+					}
+					sequence, err = nextPathSequence(maxSequence)
+					if err != nil {
+						return pathCandidate{}, apperr.ErrPathConflict.WithMessage(err.Error())
+					}
+				} else {
+					sequence, err = nextPathSequence(sequence)
+					if err != nil {
+						return pathCandidate{}, apperr.ErrPathConflict.WithMessage(err.Error())
+					}
+				}
+				relPath, err = renderer.Render(sequence)
+				if err != nil {
+					return pathCandidate{}, apperr.ErrPathConflict.WithMessage("递增序号后路径无效: " + err.Error())
+				}
+			default:
+				return pathCandidate{}, apperr.ErrPathConflict
+			}
 		}
 	}
 
-	sequence := uint64(0)
-	fromReleased := false
-	excludedSequences := map[uint64]struct{}{}
-	if renderer.HasSequence() {
-		allocation, err := allocatePolicySequence(u.db, policy, excludedSequences)
+	var relPath, objectKey string
+	for {
+		candidate, err := selectPath()
 		if err != nil {
 			return nil, err
 		}
-		sequence, fromReleased = allocation.Value, allocation.FromReleased
-	}
-	relPath, err := renderer.Render(sequence)
-	if err != nil {
-		return nil, apperr.ErrInternal.WithMessage("魔法路径渲染失败: " + err.Error())
-	}
+		if candidate.reuse != nil {
+			return u.reuseRecord(req, policy, defaultURL, urls, candidate.reuse)
+		}
 
-	prefixDir := storagePrefix(policy)
-	var objectKey string
-	for {
-		objectKey = storage.WithPrefix(prefixDir, relPath)
-		conflictRecord, err := u.recordAtPath(policy, relPath, objectKey)
+		// 目标键锁: 同一路径的写入串行, 复核后确认路径仍空闲.
+		unlockKey := u.lockPathKey(pathKey(policy, candidate.relPath, candidate.objectKey))
+		conflictRecord, err := u.recordAtPath(policy, candidate.relPath, candidate.objectKey)
 		if err != nil {
+			unlockKey()
 			return nil, err
 		}
 		objectExists := conflictRecord != nil
 		if conflictRecord == nil && caps.Has(storage.CapStat) {
-			if _, statErr := adapter.Stat(ctx, objectKey); statErr == nil {
+			if _, statErr := adapter.Stat(ctx, candidate.objectKey); statErr == nil {
 				objectExists = true
 			} else if !errors.Is(statErr, storage.ErrNotFound) {
-				u.log.Warn("冲突检查时查询外部对象失败", "object_key", objectKey, "error", statErr)
+				u.log.Warn("冲突复核时查询外部对象失败", "object_key", candidate.objectKey, "error", statErr)
 			}
 		}
-		if !objectExists {
-			break
-		}
-		if conflictRecord != nil && conflictRecord.SHA256 == sums.SHA256 {
-			return u.reuseRecord(req, policy, defaultURL, urls, conflictRecord)
-		}
-		if conflictRecord == nil {
-			// 对象已存在但记录尚不可见: 可能是并发上传相同内容, 先按内容再确认一次.
-			contentRecord, err := u.contentRecordForUser(policy, sums.SHA256, user.ID)
-			if err != nil {
-				return nil, err
+		if objectExists {
+			unlockKey()
+			if conflictRecord != nil && conflictRecord.SHA256 == sums.SHA256 {
+				return u.reuseRecord(req, policy, defaultURL, urls, conflictRecord)
 			}
-			if contentRecord != nil {
-				return u.reuseRecord(req, policy, defaultURL, urls, contentRecord)
-			}
+			continue
 		}
 
-		switch policy.ConflictPolicy {
-		case model.ConflictSkip:
-			return nil, apperr.ErrPathConflict.WithDetails(map[string]any{
-				"object_key": objectKey,
-				"policy":     policy.ConflictPolicy,
-			})
-		case model.ConflictRename:
-			if renderer.HasSequence() {
-				if fromReleased {
-					if err := releasePolicySequence(u.db, policy, sequence); err != nil {
-						u.log.Warn("归还未使用的释放序号失败", "policy_id", policy.ID, "sequence", sequence, "error", err)
-					}
-					excludedSequences[sequence] = struct{}{}
-				}
-				allocation, err := allocatePolicySequence(u.db, policy, excludedSequences)
-				if err != nil {
-					return nil, err
-				}
-				sequence, fromReleased = allocation.Value, allocation.FromReleased
-			} else if sequence == 0 {
-				prefix, suffix := renderer.SequencePattern()
-				maxSequence, err := u.maxPathSequence(policy, prefix, suffix)
-				if err != nil {
-					return nil, err
-				}
-				sequence, err = nextPathSequence(maxSequence)
-				if err != nil {
-					return nil, apperr.ErrPathConflict.WithMessage(err.Error())
-				}
-			} else {
-				sequence, err = nextPathSequence(sequence)
-				if err != nil {
-					return nil, apperr.ErrPathConflict.WithMessage(err.Error())
-				}
-			}
-			relPath, err = renderer.Render(sequence)
-			if err != nil {
-				return nil, apperr.ErrPathConflict.WithMessage("递增序号后路径无效: " + err.Error())
-			}
-		default:
-			return nil, apperr.ErrPathConflict
-		}
+		relPath, objectKey = candidate.relPath, candidate.objectKey
+		defer unlockKey()
+		break
 	}
 
 	// 提前判定计费与配额: 明显超限时不必写入外部对象; 事务内会再次原子校验.
@@ -832,6 +907,102 @@ func (u *Upload) lockPolicyPath(policyID int64) func() {
 
 	lock.Lock()
 	return lock.Unlock
+}
+
+// policyConcurrency 是单个策略的外部写入名额池.
+type policyConcurrency struct {
+	limit int
+	slots chan struct{}
+}
+
+// acquirePolicyConcurrency 获取策略的外部写入名额, 返回释放函数.
+func (u *Upload) acquirePolicyConcurrency(policyID int64, limit int) func() {
+	if limit <= 0 {
+		return func() {}
+	}
+	u.concurrencyMu.Lock()
+	entry := u.concurrency[policyID]
+	if entry == nil || entry.limit != limit {
+		entry = &policyConcurrency{limit: limit, slots: make(chan struct{}, limit)}
+		u.concurrency[policyID] = entry
+	}
+	slots := entry.slots
+	u.concurrencyMu.Unlock()
+
+	slots <- struct{}{}
+	return func() { <-slots }
+}
+
+// acquireContentUpload 串行化同一去重集合内的相同内容, 返回释放函数.
+// 等待者被唤醒后重新进入循环, 由后续去重检查复用已完成写入的记录.
+func (u *Upload) acquireContentUpload(ctx context.Context, scope, sha256 string) (func(), error) {
+	key := scope + ":" + sha256
+	for {
+		u.contentMu.Lock()
+		done, pending := u.contentPending[key]
+		if !pending {
+			done = make(chan struct{})
+			u.contentPending[key] = done
+			u.contentMu.Unlock()
+			return func() {
+				u.contentMu.Lock()
+				delete(u.contentPending, key)
+				close(done)
+				u.contentMu.Unlock()
+			}, nil
+		}
+		u.contentMu.Unlock()
+		select {
+		case <-done:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+}
+
+// contentScope 返回内容去重集合键: 本地策略共享, 远程策略按策略隔离.
+func contentScope(policy *model.StoragePolicy) string {
+	if policy.Distribution == model.DistributionLocal {
+		return "local"
+	}
+	return "policy:" + strconv.FormatInt(policy.ID, 10)
+}
+
+// pathKey 返回路径写入锁的键: 本地策略按相对路径共享, 远程策略按对象键隔离.
+func pathKey(policy *model.StoragePolicy, relPath, objectKey string) string {
+	if policy.Distribution == model.DistributionLocal {
+		return "local:" + relPath
+	}
+	return "policy:" + strconv.FormatInt(policy.ID, 10) + ":" + objectKey
+}
+
+// pathKeyLock 是单个目标路径的写入锁, refs 统计持有者与等待者.
+type pathKeyLock struct {
+	refs int
+	mu   sync.Mutex
+}
+
+// lockPathKey 锁定目标路径, 返回释放函数.
+func (u *Upload) lockPathKey(key string) func() {
+	u.pathKeyMu.Lock()
+	entry := u.pathKeys[key]
+	if entry == nil {
+		entry = &pathKeyLock{}
+		u.pathKeys[key] = entry
+	}
+	entry.refs++
+	u.pathKeyMu.Unlock()
+
+	entry.mu.Lock()
+	return func() {
+		entry.mu.Unlock()
+		u.pathKeyMu.Lock()
+		entry.refs--
+		if entry.refs == 0 {
+			delete(u.pathKeys, key)
+		}
+		u.pathKeyMu.Unlock()
+	}
 }
 
 func (u *Upload) maxPathSequence(policy *model.StoragePolicy, prefix, suffix string) (uint64, error) {

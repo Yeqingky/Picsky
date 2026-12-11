@@ -402,6 +402,8 @@ export interface AdminPolicy {
   reuse_released_seq: boolean;
   /** 策略级单对象上限 (字节); 0 表示沿用驱动上限 */
   max_file_size_bytes: number;
+  /** 同一策略同时执行存储写入的最大上传数 */
+  concurrency_limit: number;
   config: {
     endpoint?: string;
     region?: string;
@@ -453,6 +455,8 @@ export interface AdminPolicyWriteRequest {
   reuse_released_seq?: boolean;
   /** 策略级单对象上限 (字节); 0 表示沿用驱动上限, 不能超过驱动声明与系统基线 */
   max_file_size_bytes?: number;
+  /** 同一策略同时执行存储写入的最大上传数; 默认 5 */
+  concurrency_limit?: number;
   config: Record<string, unknown>;
   /** 仅写: {"username","password","token","cookie","cookie_expires","refresh_token","refresh_expires","access_expires"} */
   secrets?: {

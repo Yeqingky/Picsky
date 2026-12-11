@@ -290,6 +290,8 @@ interface FormState {
   reuseReleasedSeq: boolean;
   /** 策略级单对象上限 (字节); '' 表示沿用驱动上限 */
   maxFileSize: string;
+  /** 同一策略同时执行存储写入的最大上传数 */
+  concurrencyLimit: string;
   urls: UrlRow[];
 }
 
@@ -394,6 +396,7 @@ function formStateFromPolicy(policy: AdminPolicy): FormState {
     conflictPolicy: policy.conflict_policy,
     reuseReleasedSeq: policy.reuse_released_seq,
     maxFileSize: policy.max_file_size_bytes > 0 ? String(policy.max_file_size_bytes) : '',
+    concurrencyLimit: String(policy.concurrency_limit > 0 ? policy.concurrency_limit : 5),
     urls,
   };
 }
@@ -744,6 +747,7 @@ export default function AdminPolicyEditPage() {
         CONFLICT_OPTIONS.find((option) => option === rawConflict) ?? DEFAULT_CONFLICT_POLICY,
       reuseReleasedSeq: false,
       maxFileSize: '',
+      concurrencyLimit: '5',
       urls: [{ key: nextUrlKey(), alias: '', url: '' }],
     });
   }, [isNew, settingsQuery.data, settingsQuery.isPending]);
@@ -860,6 +864,15 @@ export default function AdminPolicyEditPage() {
         next.maxFileSize = t('adminPolicies.edit.error.maxFileSizeExceeds', {
           limit: formatSize(limit),
         });
+      }
+    }
+
+    if (form.concurrencyLimit.trim() === '') {
+      next.concurrencyLimit = t('adminPolicies.edit.error.concurrencyLimitInvalid');
+    } else {
+      const limit = Number(form.concurrencyLimit.trim());
+      if (!Number.isInteger(limit) || limit < 1 || limit > 64) {
+        next.concurrencyLimit = t('adminPolicies.edit.error.concurrencyLimitInvalid');
       }
     }
 
@@ -983,6 +996,7 @@ export default function AdminPolicyEditPage() {
       }));
 
     const maxFileSizeBytes = form.maxFileSize.trim() === '' ? 0 : Number(form.maxFileSize.trim());
+    const concurrencyLimit = Number(form.concurrencyLimit.trim());
     const body: AdminPolicyWriteRequest = formURLFromBackend
       ? {
           name: form.name.trim(),
@@ -991,6 +1005,7 @@ export default function AdminPolicyEditPage() {
           distribution: form.distribution,
           enabled: isCloudreve ? form.cloudreveLoggedIn : form.enabled,
           max_file_size_bytes: maxFileSizeBytes,
+          concurrency_limit: concurrencyLimit,
           path_template: isCloudreve ? form.pathTemplate.trim() : DEFAULT_PATH_TEMPLATE,
           conflict_policy: DEFAULT_CONFLICT_POLICY,
           reuse_released_seq: isCloudreve ? form.reuseReleasedSeq : false,
@@ -1022,6 +1037,7 @@ export default function AdminPolicyEditPage() {
           distribution: form.distribution,
           enabled: form.enabled,
           max_file_size_bytes: maxFileSizeBytes,
+          concurrency_limit: concurrencyLimit,
           path_template: form.pathTemplate.trim(),
           conflict_policy: form.conflictPolicy,
           reuse_released_seq: form.reuseReleasedSeq,
@@ -1435,6 +1451,7 @@ export default function AdminPolicyEditPage() {
               conflictPolicy: form.conflictPolicy,
               reuseReleasedSeq: form.reuseReleasedSeq,
               maxFileSize: form.maxFileSize,
+              concurrencyLimit: form.concurrencyLimit,
               urls: form.urls,
             }),
             null,
@@ -1479,6 +1496,9 @@ export default function AdminPolicyEditPage() {
       if (patch.enabled !== undefined) next.enabled = patch.enabled;
       if (patch.maxFileSizeBytes !== undefined) {
         next.maxFileSize = patch.maxFileSizeBytes > 0 ? String(patch.maxFileSizeBytes) : '';
+      }
+      if (patch.concurrencyLimit !== undefined) {
+        next.concurrencyLimit = String(patch.concurrencyLimit);
       }
       if (patch.directory !== undefined) next.directory = patch.directory;
       if (patch.endpoint !== undefined) {
@@ -1949,6 +1969,23 @@ export default function AdminPolicyEditPage() {
                   onChange={(bytes) =>
                     updateForm({ maxFileSize: bytes === null ? '' : String(bytes) })
                   }
+                />
+              </FormField>
+              <FormField
+                id="policy-concurrency-limit"
+                label={t('adminPolicies.edit.field.concurrencyLimit')}
+                error={errorFor('concurrencyLimit')}
+                className="sm:w-40"
+              >
+                <Input
+                  id="policy-concurrency-limit"
+                  type="number"
+                  min={1}
+                  max={64}
+                  step={1}
+                  value={form.concurrencyLimit}
+                  onChange={(event) => updateForm({ concurrencyLimit: event.target.value })}
+                  aria-invalid={errorFor('concurrencyLimit') !== undefined}
                 />
               </FormField>
               <FormField
