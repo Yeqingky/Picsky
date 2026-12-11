@@ -130,6 +130,9 @@ func (a *adapter) Put(ctx context.Context, key string, body io.Reader, size int6
 	if err := storage.ValidateObjectKey(key); err != nil {
 		return storage.PutResult{}, err
 	}
+	if err := storage.CheckObjectAbsent(ctx, a.Stat, key); err != nil {
+		return storage.PutResult{}, err
+	}
 	if err := a.mkdirAll(ctx, parentOf(key)); err != nil {
 		return storage.PutResult{}, err
 	}

@@ -196,6 +196,9 @@ func TestS3ObjectOperationsAndPathStyle(t *testing.T) {
 	if _, err := adapter.Put(ctx, "a/b.png", bytes.NewReader(content), int64(len(content)), "image/png"); err != nil {
 		t.Fatalf("Put 失败: %v", err)
 	}
+	if _, err := adapter.Put(ctx, "a/b.png", bytes.NewReader([]byte("replacement")), int64(len("replacement")), "image/png"); !errors.Is(err, storage.ErrObjectExists) {
+		t.Errorf("同名对象上传应返回 ErrObjectExists, 实际 %v", err)
+	}
 	info, err := adapter.Stat(ctx, "a/b.png")
 	if err != nil {
 		t.Fatalf("Stat 失败: %v", err)

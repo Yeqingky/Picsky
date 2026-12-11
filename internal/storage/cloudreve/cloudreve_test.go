@@ -65,6 +65,8 @@ func TestPutLogsInUploadsAndReturnsDirectLink(t *testing.T) {
 			logins.Add(1)
 			checkLogin(t, r)
 			writeEnvelope(t, w, 0, loginPayload(testToken, time.Now().Add(time.Hour).Format(time.RFC3339Nano)))
+		case "/api/v4/file/info":
+			writeEnvelope(t, w, 40044, nil)
 		case "/api/v4/file/create":
 			checkFolder(t, r)
 			writeEnvelope(t, w, 0, map[string]any{})
@@ -107,6 +109,8 @@ func TestPutUploadsChunksInOrder(t *testing.T) {
 		switch {
 		case r.URL.Path == "/api/v4/session/token":
 			writeEnvelope(t, w, 0, loginPayload(testToken))
+		case r.URL.Path == "/api/v4/file/info":
+			writeEnvelope(t, w, 40044, nil)
 		case r.URL.Path == "/api/v4/file/create":
 			writeEnvelope(t, w, 0, map[string]any{})
 		case r.URL.Path == "/api/v4/file/upload":
@@ -150,6 +154,8 @@ func TestPutUsesEndpointAPIPrefix(t *testing.T) {
 		switch r.URL.Path {
 		case "/cloud/api/v4/session/token":
 			writeEnvelope(t, w, 0, loginPayload(testToken))
+		case "/cloud/api/v4/file/info":
+			writeEnvelope(t, w, 40044, nil)
 		case "/cloud/api/v4/file/create":
 			writeEnvelope(t, w, 0, map[string]any{})
 		case "/cloud/api/v4/file/upload":
@@ -169,7 +175,7 @@ func TestPutUsesEndpointAPIPrefix(t *testing.T) {
 	if _, err := adapter.Put(context.Background(), "foo.png", strings.NewReader("image"), 5, "image/png"); err != nil {
 		t.Fatalf("Put 失败: %v", err)
 	}
-	if len(seen) != 5 {
+	if len(seen) != 6 {
 		t.Errorf("请求路径 = %v", seen)
 	}
 }
@@ -180,6 +186,8 @@ func TestPutUsesRemoteUploadURL(t *testing.T) {
 		switch {
 		case r.URL.Path == "/api/v4/session/token":
 			writeEnvelope(t, w, 0, loginPayload(testToken))
+		case r.URL.Path == "/api/v4/file/info":
+			writeEnvelope(t, w, 40044, nil)
 		case r.URL.Path == "/api/v4/file/create":
 			writeEnvelope(t, w, 0, map[string]any{})
 		case r.URL.Path == "/api/v4/file/upload":
@@ -256,6 +264,8 @@ func TestPutErrors(t *testing.T) {
 				switch r.URL.Path {
 				case "/api/v4/session/token":
 					writeEnvelope(t, w, 0, loginPayload(testToken))
+				case "/api/v4/file/info":
+					writeEnvelope(t, w, 40044, nil)
 				case "/api/v4/file/create":
 					writeEnvelope(t, w, 0, map[string]any{})
 				case "/api/v4/file/upload":
@@ -273,6 +283,8 @@ func TestPutErrors(t *testing.T) {
 				switch r.URL.Path {
 				case "/api/v4/session/token":
 					writeEnvelope(t, w, 0, loginPayload(testToken))
+				case "/api/v4/file/info":
+					writeEnvelope(t, w, 40044, nil)
 				case "/api/v4/file/create":
 					writeEnvelope(t, w, 0, map[string]any{})
 				default:
@@ -294,6 +306,8 @@ func TestPutErrors(t *testing.T) {
 				switch r.URL.Path {
 				case "/api/v4/session/token":
 					writeEnvelope(t, w, 0, loginPayload(testToken))
+				case "/api/v4/file/info":
+					writeEnvelope(t, w, 40044, nil)
 				case "/api/v4/file/create":
 					writeEnvelope(t, w, 0, map[string]any{})
 				case "/api/v4/file/upload":
@@ -312,6 +326,8 @@ func TestPutErrors(t *testing.T) {
 				switch r.URL.Path {
 				case "/api/v4/session/token":
 					writeEnvelope(t, w, 0, loginPayload(testToken))
+				case "/api/v4/file/info":
+					writeEnvelope(t, w, 40044, nil)
 				case "/api/v4/file/create":
 					writeEnvelope(t, w, 0, map[string]any{})
 				case "/api/v4/file/upload":
@@ -515,6 +531,8 @@ func TestPutUsesStoredRefreshToken(t *testing.T) {
 				"access_token":  testToken,
 				"refresh_token": "new-refresh",
 			})
+		case "/api/v4/file/info":
+			writeEnvelope(t, w, 40044, nil)
 		case "/api/v4/file/create":
 			writeEnvelope(t, w, 0, map[string]any{})
 		case "/api/v4/file/upload":
@@ -670,6 +688,8 @@ func TestTestUploadsProbePNG(t *testing.T) {
 		switch {
 		case r.URL.Path == "/api/v4/session/token":
 			writeEnvelope(t, w, 0, loginPayload(testToken))
+		case r.URL.Path == "/api/v4/file/info":
+			writeEnvelope(t, w, 40044, nil)
 		case r.URL.Path == "/api/v4/file/create":
 			var body struct {
 				URI string `json:"uri"`
@@ -769,6 +789,78 @@ func TestStatReturnsDirectLink(t *testing.T) {
 	}
 	if info.URL != server.URL+"/f/a/foo.png" || info.Size != 5 {
 		t.Errorf("对象信息 = %+v", info)
+	}
+}
+
+func TestStatTreatsMissingAsNotFound(t *testing.T) {
+	cases := []struct {
+		name       string
+		code       int
+		httpStatus int
+		wantErr    bool
+	}{
+		{name: "文件不存在", code: 40044},
+		{name: "父目录不存在", code: 40016},
+		{name: "已在回收站", code: 40078},
+		{name: "HTTP 404", httpStatus: http.StatusNotFound},
+		{name: "后端错误", code: 50001, wantErr: true},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/api/v4/session/token":
+					writeEnvelope(t, w, 0, loginPayload(testToken))
+				case "/api/v4/file/info":
+					if testCase.httpStatus != 0 {
+						w.WriteHeader(testCase.httpStatus)
+						return
+					}
+					writeEnvelope(t, w, testCase.code, nil)
+				default:
+					t.Errorf("未预期的请求: %s", r.URL.Path)
+					http.NotFound(w, r)
+				}
+			}))
+			defer server.Close()
+
+			adapter := newTestAdapter(t, server.URL)
+			_, err := adapter.Stat(context.Background(), "picsky/foo.png")
+			if testCase.wantErr {
+				if err == nil || errors.Is(err, storage.ErrNotFound) {
+					t.Fatalf("后端错误应原样返回, 实际 %v", err)
+				}
+				return
+			}
+			if !errors.Is(err, storage.ErrNotFound) {
+				t.Fatalf("错误 = %v, 期望 ErrNotFound", err)
+			}
+		})
+	}
+}
+
+func TestPutRejectsExistingObject(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v4/session/token":
+			writeEnvelope(t, w, 0, loginPayload(testToken))
+		case "/api/v4/file/info":
+			writeEnvelope(t, w, 0, map[string]any{
+				"type":       0,
+				"size":       5,
+				"updated_at": time.Now().Format(time.RFC3339),
+			})
+		default:
+			t.Errorf("同名对象不应继续上传: %s %s", r.Method, r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	adapter := newTestAdapter(t, server.URL)
+	_, err := adapter.Put(context.Background(), "picsky/foo.png", strings.NewReader("image"), 5, "image/png")
+	if !errors.Is(err, storage.ErrObjectExists) {
+		t.Fatalf("Put 错误 = %v, 期望 ErrObjectExists", err)
 	}
 }
 

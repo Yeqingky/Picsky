@@ -16,6 +16,8 @@ import (
 var (
 	// ErrNotFound 表示对象不存在.
 	ErrNotFound = errors.New("storage: 对象不存在")
+	// ErrObjectExists 表示目标对象已存在, 驱动拒绝覆盖.
+	ErrObjectExists = errors.New("storage: 对象已存在")
 	// ErrNotSupported 表示后端未声明对应能力.
 	ErrNotSupported = errors.New("storage: 后端不支持该能力")
 )
@@ -178,6 +180,36 @@ type PutResult struct {
 	ObjectKey string
 }
 
+// 对象存在性检查的超时重试上限 (含首次查询).
+const objectCheckAttempts = 3
+
+// CheckObjectAbsent 在上传前查询目标对象: 不存在返回 nil, 已存在返回 ErrObjectExists.
+// 仅超时错误重试, 最多 objectCheckAttempts 次; 其他错误立即返回, 由调用方记录日志.
+func CheckObjectAbsent(ctx context.Context, stat func(context.Context, string) (ObjectInfo, error), key string) error {
+	var lastErr error
+	for attempt := 1; attempt <= objectCheckAttempts; attempt++ {
+		if _, err := stat(ctx, key); err == nil {
+			return ErrObjectExists
+		} else if errors.Is(err, ErrNotFound) {
+			return nil
+		} else if !objectCheckTimeout(err) {
+			return err
+		} else {
+			lastErr = err
+		}
+	}
+	return lastErr
+}
+
+// objectCheckTimeout 判断查询错误是否由超时引起.
+func objectCheckTimeout(err error) bool {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var timeoutErr interface{ Timeout() bool }
+	return errors.As(err, &timeoutErr) && timeoutErr.Timeout()
+}
+
 // Adapter 是存储后端驱动接口.
 type Adapter interface {
 	// Type 返回驱动类型名.
@@ -185,6 +217,7 @@ type Adapter interface {
 	// Capabilities 返回能力位.
 	Capabilities() Capability
 	// Put 写入对象; 需要 CapMkdir 时驱动自行创建父目录.
+	// 由上层管理存储路径的目录型驱动必须在写入前检查同名对象, 已存在时返回 ErrObjectExists, 不得覆盖.
 	Put(ctx context.Context, key string, body io.Reader, size int64, contentType string) (PutResult, error)
 	// Stat 查询对象; 需要 CapStat, 对象不存在返回 ErrNotFound.
 	Stat(ctx context.Context, key string) (ObjectInfo, error)

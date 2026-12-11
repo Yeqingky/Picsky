@@ -1,6 +1,6 @@
 // Package ftp 实现 FTP 存储驱动.
-// FTP 只作内部存储通道: 对象写入远程目录, 对外直链由策略分发域名拼接,
-// 与 WebDAV 驱动一致, 不存在由后端分配直链的情况.
+// 对象写入远程目录; 本地分发由 Picsky 的 /i 路由读取, 远程分发由策略分发域名拼接直链,
+// 不存在由后端分配直链的情况.
 package ftp
 
 import (
@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/url"
 	"strings"
 
 	"github.com/yeqingky/Picsky/internal/storage"
@@ -28,7 +29,7 @@ func init() {
 		Type:              driverType,
 		Label:             "FTP",
 		Capabilities:      []string{"upload", "delete", "overwrite", "stat", "list", "read", "mkdir"},
-		DistributionModes: []string{storage.DistributionRemote},
+		DistributionModes: []string{storage.DistributionLocal, storage.DistributionRemote},
 		ConfigFields: []storage.Field{
 			{Name: "endpoint", Label: "服务器地址", Required: true, Placeholder: "ftp.example.com:21"},
 			{Name: "directory", Label: "远程目录", Placeholder: "/htdocs"},
@@ -103,6 +104,16 @@ func (a *adapter) Capabilities() storage.Capability {
 	return storage.CapUpload | storage.CapDelete | storage.CapOverwrite | storage.CapStat | storage.CapList | storage.CapRead | storage.CapMkdir
 }
 
+// FileURL 返回对象在 FTP 上的访问链接; 仅在本地分发模式下由上层保存到记录.
+// 链接不包含账号密码, 实际分发由 Picsky 通过 Read 读取.
+func (a *adapter) FileURL(key string) (string, error) {
+	if err := storage.ValidateObjectKey(key); err != nil {
+		return "", err
+	}
+	target := url.URL{Scheme: "ftp", Host: a.addr, Path: a.remote(key)}
+	return target.String(), nil
+}
+
 // connect 建立一次已登录的连接; 调用方负责关闭. 远程目录由写入时逐级创建,
 // 这里不切换工作目录, 所有命令使用绝对路径.
 func (a *adapter) connect(ctx context.Context) (*client, error) {
@@ -127,6 +138,9 @@ func (a *adapter) remote(key string) string {
 // Put 写入对象: 逐级创建父目录后以 STOR 覆盖写入.
 func (a *adapter) Put(ctx context.Context, key string, body io.Reader, size int64, contentType string) (storage.PutResult, error) {
 	if err := storage.ValidateObjectKey(key); err != nil {
+		return storage.PutResult{}, err
+	}
+	if err := storage.CheckObjectAbsent(ctx, a.Stat, key); err != nil {
 		return storage.PutResult{}, err
 	}
 	c, err := a.connect(ctx)

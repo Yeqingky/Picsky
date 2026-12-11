@@ -3037,6 +3037,17 @@ func TestLocalPolicyDistributionImmutableAndDefaultURLSync(t *testing.T) {
 	}
 
 	if _, err := f.svc.Policies.Create(service.PolicyInput{
+		Name:           "Sobot 本地",
+		Type:           "sobot",
+		Distribution:   model.DistributionLocal,
+		Enabled:        new(true),
+		PathTemplate:   "{md5:2}/{md5}.{ext}",
+		ConflictPolicy: model.ConflictRename,
+	}, f.admin, "127.0.0.1", "test-agent"); err == nil || !strings.Contains(err.Error(), "不支持所选分发模式") {
+		t.Fatalf("仅远程驱动应拒绝本地分发, 实际 %v", err)
+	}
+
+	if _, err := f.svc.Policies.Create(service.PolicyInput{
 		Name:           "FTP 本地",
 		Type:           "ftp",
 		Distribution:   model.DistributionLocal,
@@ -3044,8 +3055,8 @@ func TestLocalPolicyDistributionImmutableAndDefaultURLSync(t *testing.T) {
 		PathTemplate:   "{md5:2}/{md5}.{ext}",
 		ConflictPolicy: model.ConflictRename,
 		Config:         map[string]string{"endpoint": "ftp.example.com:21"},
-	}, f.admin, "127.0.0.1", "test-agent"); err == nil || !strings.Contains(err.Error(), "不支持所选分发模式") {
-		t.Fatalf("仅远程驱动应拒绝本地分发, 实际 %v", err)
+	}, f.admin, "127.0.0.1", "test-agent"); err != nil {
+		t.Fatalf("FTP 本地分发应允许创建, 实际 %v", err)
 	}
 }
 

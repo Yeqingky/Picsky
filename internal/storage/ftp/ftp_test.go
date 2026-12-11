@@ -262,6 +262,33 @@ func TestSpec(t *testing.T) {
 	}
 }
 
+func TestDistributionModes(t *testing.T) {
+	spec, ok := storage.SpecOf(driverType)
+	if !ok {
+		t.Fatal("驱动未注册")
+	}
+	for _, mode := range []string{storage.DistributionLocal, storage.DistributionRemote} {
+		if !spec.SupportsDistribution(mode) {
+			t.Errorf("FTP 应支持分发模式 %q", mode)
+		}
+	}
+
+	server := newFakeServer(t)
+	adapter := newTestAdapter(t, server, "/htdocs")
+	provider, ok := adapter.(storage.FileURLProvider)
+	if !ok {
+		t.Fatal("FTP 本地分发应提供文件访问链接")
+	}
+	link, err := provider.FileURL("image/test.png")
+	if err != nil {
+		t.Fatalf("读取 FTP 访问链接失败: %v", err)
+	}
+	want := "ftp://" + server.addr() + "/htdocs/image/test.png"
+	if link != want {
+		t.Fatalf("FTP 访问链接不符: got=%s want=%s", link, want)
+	}
+}
+
 func TestParseEndpoint(t *testing.T) {
 	cases := []struct {
 		raw      string
@@ -323,9 +350,16 @@ func TestRoundTrip(t *testing.T) {
 	server := newFakeServer(t)
 	adapter := newTestAdapter(t, server, "/htdocs")
 
+	if _, err := adapter.Stat(ctx, "missing/dir/pic.png"); !errors.Is(err, storage.ErrNotFound) {
+		t.Fatalf("缺失目录中的对象应返回 ErrNotFound, 实际 %v", err)
+	}
+
 	content := []byte("hello ftp")
 	if _, err := adapter.Put(ctx, "ab/cd/pic.png", bytes.NewReader(content), int64(len(content)), "image/png"); err != nil {
 		t.Fatalf("上传失败: %v", err)
+	}
+	if _, err := adapter.Put(ctx, "ab/cd/pic.png", bytes.NewReader([]byte("replacement")), int64(len("replacement")), "image/png"); !errors.Is(err, storage.ErrObjectExists) {
+		t.Fatalf("同名对象上传应返回 ErrObjectExists, 实际 %v", err)
 	}
 	if !server.exists("/htdocs") || !server.exists("/htdocs/ab") || !server.exists("/htdocs/ab/cd") {
 		t.Fatal("上传未逐级创建目录")

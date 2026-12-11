@@ -28,6 +28,9 @@ const (
 	statusFileUnavailable = 550
 )
 
+// errFTPPathUnavailable 表示 FTP 目标路径不存在或不可访问.
+var errFTPPathUnavailable = errors.New("FTP 目标路径不存在或不可访问")
+
 // client 是单次操作使用的 FTP 控制连接; 不做连接复用.
 type client struct {
 	conn   net.Conn
@@ -361,6 +364,9 @@ func (c *client) stat(ctx context.Context, remote string) (storage.ObjectInfo, e
 	name := remote[strings.LastIndex(remote, "/")+1:]
 	entries, err := c.mlsd(ctx, parentOf(remote))
 	if err != nil {
+		if errors.Is(err, errFTPPathUnavailable) {
+			return storage.ObjectInfo{}, storage.ErrNotFound
+		}
 		return storage.ObjectInfo{}, fmt.Errorf("查询对象失败: %d %s", code, msg)
 	}
 	for _, entry := range entries {
@@ -413,6 +419,9 @@ func (c *client) mlsd(ctx context.Context, remote string) ([]mlsdEntry, error) {
 	}
 	if code != statusFileOk && code != statusFileOpen {
 		_ = data.Close()
+		if code == statusFileUnavailable {
+			return nil, fmt.Errorf("列举目录失败: %d %s: %w", code, msg, errFTPPathUnavailable)
+		}
 		if code == 500 || code == 502 || code == 504 {
 			return nil, fmt.Errorf("FTP 服务器不支持 MLSD 列举 (需要 RFC 3659): %d %s", code, msg)
 		}

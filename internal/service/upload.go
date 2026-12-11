@@ -517,6 +517,10 @@ func (u *Upload) Upload(ctx context.Context, req UploadRequest) (*UploadResult, 
 	}
 	putResult, err := adapter.Put(ctx, objectKey, body, sums.Size, detected.MIME)
 	if err != nil {
+		u.log.Error("写入外部对象失败", "policy_id", policy.ID, "object_key", objectKey, "error", err)
+		if errors.Is(err, storage.ErrObjectExists) {
+			return nil, apperr.ErrPathConflict.WithMessage("目标文件已存在")
+		}
 		return nil, apperr.ErrBackend.WithMessage(err.Error())
 	}
 	var recordURL string

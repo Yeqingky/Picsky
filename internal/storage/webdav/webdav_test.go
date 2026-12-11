@@ -96,6 +96,17 @@ func TestWebDAVPutStatReadListDelete(t *testing.T) {
 		t.Error("写入内容与预期不一致")
 	}
 
+	if _, err := adapter.Put(ctx, key, bytes.NewReader([]byte("replacement")), int64(len("replacement")), "image/png"); !errors.Is(err, storage.ErrObjectExists) {
+		t.Errorf("同名对象上传应返回 ErrObjectExists, 实际 %v", err)
+	}
+	written, err = os.ReadFile(onDisk)
+	if err != nil {
+		t.Fatalf("读取原对象失败: %v", err)
+	}
+	if !bytes.Equal(written, content) {
+		t.Error("同名对象被覆盖")
+	}
+
 	info, err := adapter.Stat(ctx, key)
 	if err != nil {
 		t.Fatalf("Stat 失败: %v", err)

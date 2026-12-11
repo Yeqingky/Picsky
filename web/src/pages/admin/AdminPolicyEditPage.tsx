@@ -156,7 +156,7 @@ const NEW_TYPE_TRAITS: Record<
   },
   ftp: {
     capabilities: ['upload', 'list', 'read', 'delete', 'overwrite', 'stat', 'mkdir'],
-    distributionModes: ['remote'],
+    distributionModes: ['local', 'remote'],
     urlFromBackend: false,
   },
   sobot: { capabilities: ['upload'], distributionModes: ['remote'], urlFromBackend: true },

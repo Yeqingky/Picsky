@@ -154,6 +154,9 @@ func (a *adapter) Put(ctx context.Context, key string, body io.Reader, size int6
 	if err := storage.ValidateObjectKey(key); err != nil {
 		return storage.PutResult{}, err
 	}
+	if err := storage.CheckObjectAbsent(ctx, a.Stat, key); err != nil {
+		return storage.PutResult{}, err
+	}
 	fileURI := a.fileURI(key)
 	if err := a.createParentFolder(ctx, fileURI); err != nil {
 		return storage.PutResult{}, err
@@ -471,13 +474,20 @@ func cloudreveDeleteError(fileURI string, envelope responseEnvelope) error {
 
 // cloudreveDeleteCodeError 把删除接口的错误码转换为存储层错误.
 func cloudreveDeleteCodeError(envelope responseEnvelope) error {
-	switch envelope.Code {
-	// 40016 父目录不存在: 目标路径必然不存在; 40044 文件不存在;
-	// 40077 实体不存在; 40078 文件已在回收站.
-	case http.StatusNotFound, 40016, 40044, 40077, 40078:
+	if cloudreveMissingCode(envelope.Code) {
 		return storage.ErrNotFound
 	}
 	return cloudreveError("删除文件", envelope)
+}
+
+// cloudreveMissingCode 判断 Cloudreve 错误码是否表示目标路径不存在.
+// 40016 父目录不存在; 40044 文件不存在; 40077 实体不存在; 40078 文件已在回收站.
+func cloudreveMissingCode(code int) bool {
+	switch code {
+	case http.StatusNotFound, 40016, 40044, 40077, 40078:
+		return true
+	}
+	return false
 }
 
 // List 不适用于后端下发直链的驱动.
@@ -499,9 +509,27 @@ func (a *adapter) fileInfo(ctx context.Context, fileURI string) (*cloudreveFile,
 	if err != nil {
 		return nil, "", fmt.Errorf("查询 Cloudreve 文件信息失败: %w", err)
 	}
-	envelope, err := parseResponse(resp, "查询文件信息")
+	envelope, body, err := readEnvelope(resp)
 	if err != nil {
-		return nil, "", err
+		if resp.StatusCode == http.StatusNotFound {
+			return nil, "", storage.ErrNotFound
+		}
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			return nil, "", fmt.Errorf("查询 Cloudreve 文件信息失败: HTTP %d: %s", resp.StatusCode, snippet(body))
+		}
+		return nil, "", fmt.Errorf("解析 Cloudreve 文件信息失败: %w", err)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		if resp.StatusCode == http.StatusNotFound {
+			return nil, "", storage.ErrNotFound
+		}
+		return nil, "", fmt.Errorf("查询 Cloudreve 文件信息失败: HTTP %d: %s", resp.StatusCode, snippet(body))
+	}
+	if envelope.Code != 0 {
+		if cloudreveMissingCode(envelope.Code) {
+			return nil, "", storage.ErrNotFound
+		}
+		return nil, "", cloudreveError("查询文件信息", *envelope)
 	}
 	var data struct {
 		cloudreveFile
