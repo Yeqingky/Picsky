@@ -33,6 +33,7 @@ import (
 	"github.com/yeqingky/Picsky/internal/db"
 	"github.com/yeqingky/Picsky/internal/model"
 	"github.com/yeqingky/Picsky/internal/service"
+	"github.com/yeqingky/Picsky/internal/storage"
 	"github.com/yeqingky/Picsky/migrations"
 
 	_ "github.com/yeqingky/Picsky/internal/storage/oneimg"
@@ -1251,6 +1252,9 @@ func TestLocalDistributionRouteAndCustomDomains(t *testing.T) {
 	if view["distribution"] != "local" {
 		t.Errorf("策略分发模式 = %v, 期望 local", view["distribution"])
 	}
+	if view["distribution_template"] != storage.DefaultDistributionTemplate {
+		t.Errorf("本地分发默认模板 = %v, 期望 %q", view["distribution_template"], storage.DefaultDistributionTemplate)
+	}
 	modes, ok := view["distribution_modes"].([]any)
 	if !ok || len(modes) != 2 {
 		t.Errorf("WebDAV 应声明本地与远程分发模式: %v", view["distribution_modes"])
@@ -1265,10 +1269,14 @@ func TestLocalDistributionRouteAndCustomDomains(t *testing.T) {
 	}
 	payload := s.decode(uploaded)
 	relPath, _ := payload["rel_path"].(string)
-	if relPath == "" {
-		t.Fatalf("上传响应缺少 rel_path: %v", payload)
+	distPath, _ := payload["dist_path"].(string)
+	if relPath == "" || distPath == "" {
+		t.Fatalf("上传响应缺少 rel_path 或 dist_path: %v", payload)
 	}
-	if payload["url"] != "https://picsky.example.com/i/"+relPath {
+	if distPath != fmt.Sprintf("%d/%s", policyID, relPath) {
+		t.Errorf("分发路径 = %q, 期望策略 ID + 存储路径", distPath)
+	}
+	if payload["url"] != "https://picsky.example.com/i/"+distPath {
 		t.Errorf("上传 url = %v, 期望站点分发路径", payload["url"])
 	}
 	urls, ok := payload["urls"].([]any)
@@ -1276,8 +1284,8 @@ func TestLocalDistributionRouteAndCustomDomains(t *testing.T) {
 		t.Fatalf("分发域名列表 = %v", payload["urls"])
 	}
 	custom := urls[1].(map[string]any)
-	if custom["url"] != "https://example.com/"+relPath {
-		t.Errorf("自定义域名应直接拼接路径: %v", custom["url"])
+	if custom["url"] != "https://example.com/"+distPath {
+		t.Errorf("自定义域名应直接拼接分发路径: %v", custom["url"])
 	}
 
 	var record model.Image
@@ -1288,7 +1296,10 @@ func TestLocalDistributionRouteAndCustomDomains(t *testing.T) {
 		t.Errorf("数据库应保存驱动访问链接: %q", record.URL)
 	}
 
-	served := s.raw(http.MethodGet, "/i/"+relPath, nil, nil, nil)
+	if record.DistPath != distPath {
+		t.Errorf("数据库分发路径 = %q, 期望 %q", record.DistPath, distPath)
+	}
+	served := s.raw(http.MethodGet, "/i/"+distPath, nil, nil, nil)
 	if served.Status != http.StatusOK {
 		t.Fatalf("本地分发路由失败: %d %s", served.Status, string(served.Body))
 	}
@@ -1299,7 +1310,7 @@ func TestLocalDistributionRouteAndCustomDomains(t *testing.T) {
 		t.Errorf("本地分发 Content-Type = %q", contentType)
 	}
 
-	head := s.raw(http.MethodHead, "/i/"+relPath, nil, nil, nil)
+	head := s.raw(http.MethodHead, "/i/"+distPath, nil, nil, nil)
 	if head.Status != http.StatusOK || len(head.Body) != 0 {
 		t.Errorf("HEAD 响应不应返回正文: status=%d body=%d", head.Status, len(head.Body))
 	}
@@ -1307,7 +1318,7 @@ func TestLocalDistributionRouteAndCustomDomains(t *testing.T) {
 	if err := s.svc.Settings.Update(map[string]string{"distribution_path": "/img"}); err != nil {
 		t.Fatalf("更新分发路径失败: %v", err)
 	}
-	servedAtNewPath := s.raw(http.MethodGet, "/img/"+relPath, nil, nil, nil)
+	servedAtNewPath := s.raw(http.MethodGet, "/img/"+distPath, nil, nil, nil)
 	if servedAtNewPath.Status != http.StatusOK || !bytes.Equal(servedAtNewPath.Body, content) {
 		t.Errorf("自定义分发路径未生效: %d", servedAtNewPath.Status)
 	}
@@ -1315,7 +1326,7 @@ func TestLocalDistributionRouteAndCustomDomains(t *testing.T) {
 	if detail.Status != http.StatusOK {
 		t.Fatalf("读取图片详情失败: %d %s", detail.Status, string(detail.Body))
 	}
-	if url := s.decode(detail)["url"]; url != "https://picsky.example.com/img/"+relPath {
+	if url := s.decode(detail)["url"]; url != "https://picsky.example.com/img/"+distPath {
 		t.Errorf("修改分发路径后图片 url = %v", url)
 	}
 }

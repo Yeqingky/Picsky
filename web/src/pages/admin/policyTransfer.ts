@@ -31,6 +31,7 @@ export interface PolicyTransferSource {
   cloudreveRefreshExpires: string;
   cloudreveAccessExpires: string;
   pathTemplate: string;
+  distributionTemplate: string;
   conflictPolicy: ConflictPolicy;
   reuseReleasedSeq: boolean;
   /** 策略级单文件上限 (字节); '' 表示沿用驱动上限 */
@@ -47,6 +48,7 @@ export interface PolicyTransferPayload {
   distribution: DistributionMode;
   enabled: boolean;
   path_template: string;
+  distribution_template?: string;
   conflict_policy: ConflictPolicy;
   reuse_released_seq: boolean;
   max_file_size_bytes: number;
@@ -98,6 +100,7 @@ export interface PolicyTransferResult {
   cloudreveRefreshExpires?: string;
   cloudreveAccessExpires?: string;
   pathTemplate?: string;
+  distributionTemplate?: string;
   conflictPolicy?: ConflictPolicy;
   reuseReleasedSeq?: boolean;
   /** 策略级单文件上限 (字节); 0 表示沿用驱动上限 */
@@ -187,6 +190,8 @@ export function buildPolicyTransferPayload(source: PolicyTransferSource): Policy
     distribution: source.distribution,
     enabled: source.enabled,
     path_template: source.pathTemplate,
+    distribution_template:
+      source.distribution === 'local' ? source.distributionTemplate : undefined,
     conflict_policy: source.conflictPolicy,
     reuse_released_seq: source.reuseReleasedSeq,
     max_file_size_bytes: source.maxFileSize.trim() === '' ? 0 : Number(source.maxFileSize.trim()),
@@ -288,6 +293,12 @@ export function parsePolicyTransfer(
   const pathTemplate = readString(root, 'path_template', 'path_template');
   if (pathTemplate !== undefined) {
     result.pathTemplate = pathTemplate;
+    recognized += 1;
+  }
+
+  const distributionTemplate = readString(root, 'distribution_template', 'distribution_template');
+  if (distributionTemplate !== undefined) {
+    result.distributionTemplate = distributionTemplate;
     recognized += 1;
   }
 

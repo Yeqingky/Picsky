@@ -164,6 +164,83 @@ func TestValidateTemplateAccepts(t *testing.T) {
 	}
 }
 
+func TestValidateDistributionTemplate(t *testing.T) {
+	accepted := []string{
+		DefaultDistributionTemplate,
+		"/{storage_path}",
+		"{policy_id}/{md5}.{ext}",
+		"{storage_path}",
+		"{policy_id}/{storage_path}/{uuid}",
+	}
+	for _, template := range accepted {
+		if err := ValidateDistributionTemplate(template); err != nil {
+			t.Errorf("ValidateDistributionTemplate(%q) 返回错误: %v", template, err)
+		}
+	}
+	rejected := []string{
+		"",
+		"/",
+		"//{storage_path}",
+		"../{storage_path}",
+		"/{ext}",
+		"/{policy_id}",
+		"/{policy_id}/{unknown}",
+		"{storage_path:2}",
+		"{storage_path//x}",
+	}
+	for _, template := range rejected {
+		if err := ValidateDistributionTemplate(template); err == nil {
+			t.Errorf("ValidateDistributionTemplate(%q) 应当报错", template)
+		}
+	}
+	if err := ValidateTemplate("/{policy_id}/{storage_path}"); err == nil {
+		t.Error("存储路径不应接受分发专用变量")
+	}
+}
+
+func TestRenderDistributionPath(t *testing.T) {
+	vars := PathVars{
+		MD5:         "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+		SHA256:      "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0",
+		SHA512:      strings.Repeat("ab", 64),
+		Ext:         "png",
+		PolicyID:    "42",
+		StoragePath: "0f/0f1e2d3c4b5a69788796a5b4c3d2e1f0.png",
+	}
+	cases := []struct {
+		template string
+		want     string
+	}{
+		{DefaultDistributionTemplate, "42/0f/0f1e2d3c4b5a69788796a5b4c3d2e1f0.png"},
+		{"/{storage_path}", "0f/0f1e2d3c4b5a69788796a5b4c3d2e1f0.png"},
+		{"/{policy_id}/{md5:2}/{md5}.{ext}", "42/0f/0f1e2d3c4b5a69788796a5b4c3d2e1f0.png"},
+	}
+	for _, testCase := range cases {
+		renderer, err := NewDistributionRenderer(testCase.template, vars)
+		if err != nil {
+			t.Fatalf("NewDistributionRenderer(%q) 返回错误: %v", testCase.template, err)
+		}
+		got, err := renderer.Render(0)
+		if err != nil {
+			t.Fatalf("分发路径 Render(%q) 返回错误: %v", testCase.template, err)
+		}
+		if got != testCase.want {
+			t.Errorf("分发路径 %q = %q, 期望 %q", testCase.template, got, testCase.want)
+		}
+	}
+	if _, err := NewDistributionRenderer(DefaultDistributionTemplate, PathVars{PolicyID: "1"}); err == nil {
+		t.Error("缺少 storage_path 时应报错")
+	}
+	renderer, err := NewDistributionRenderer("{policy_id}/{seq}/{storage_path}", PathVars{
+		PolicyID: "1", StoragePath: "a.png",
+	})
+	if err == nil {
+		if _, renderErr := renderer.Render(0); renderErr == nil {
+			t.Error("缺少 seq 时应报错")
+		}
+	}
+}
+
 func TestRenderPathMissingVars(t *testing.T) {
 	if _, err := RenderPath("{md5}.{ext}", PathVars{Ext: "png"}); err == nil {
 		t.Error("缺少 md5 时应当报错")

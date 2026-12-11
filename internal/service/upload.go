@@ -343,6 +343,7 @@ func (u *Upload) Upload(ctx context.Context, req UploadRequest) (*UploadResult, 
 		reuse     *model.Image
 		relPath   string
 		objectKey string
+		sequence  uint64
 	}
 
 	// 路径选择: 序号分配与 rename 递增在策略路径锁内完成, 避免并发选择同一路径.
@@ -391,7 +392,7 @@ func (u *Upload) Upload(ctx context.Context, req UploadRequest) (*UploadResult, 
 				objectExists = exists
 			}
 			if !objectExists {
-				return pathCandidate{relPath: relPath, objectKey: objectKey}, nil
+				return pathCandidate{relPath: relPath, objectKey: objectKey, sequence: sequence}, nil
 			}
 			if conflictRecord != nil && conflictRecord.SHA256 == sums.SHA256 {
 				return pathCandidate{reuse: conflictRecord}, nil
@@ -453,6 +454,7 @@ func (u *Upload) Upload(ctx context.Context, req UploadRequest) (*UploadResult, 
 	}
 
 	var relPath, objectKey string
+	var storageSequence uint64
 	for {
 		candidate, err := selectPath()
 		if err != nil {
@@ -488,6 +490,7 @@ func (u *Upload) Upload(ctx context.Context, req UploadRequest) (*UploadResult, 
 		}
 
 		relPath, objectKey = candidate.relPath, candidate.objectKey
+		storageSequence = candidate.sequence
 		defer unlockKey()
 		break
 	}
@@ -543,10 +546,34 @@ func (u *Upload) Upload(ctx context.Context, req UploadRequest) (*UploadResult, 
 	}
 
 	now := nowUTC()
+	distPath := ""
+	if local {
+		template := strings.TrimSpace(policy.DistributionTemplate)
+		if template == "" {
+			// 兼容直接构造的旧策略; 未配置模板时沿用旧的域名 + rel_path 行为.
+			template = "/{storage_path}"
+		}
+		renderer, err := storage.NewDistributionRenderer(template, storage.PathVars{
+			MD5:         sums.MD5,
+			SHA256:      sums.SHA256,
+			SHA512:      sums.SHA512,
+			Ext:         detected.Ext,
+			PolicyID:    strconv.FormatInt(policy.ID, 10),
+			StoragePath: relPath,
+		})
+		if err != nil {
+			return nil, apperr.ErrInternal.WithMessage("分发路径渲染失败: " + err.Error())
+		}
+		distPath, err = renderer.Render(storageSequence)
+		if err != nil {
+			return nil, apperr.ErrInternal.WithMessage("分发路径渲染失败: " + err.Error())
+		}
+	}
 	record := model.Image{
 		UserID:           user.ID,
 		PolicyID:         policy.ID,
 		RelPath:          relPath,
+		DistPath:         distPath,
 		ObjectKey:        objectKey,
 		MD5:              sums.MD5,
 		SHA1:             sums.SHA1,
@@ -726,6 +753,7 @@ func (u *Upload) reuseRecord(req UploadRequest, policy *model.StoragePolicy, def
 		UserID:           user.ID,
 		PolicyID:         existing.PolicyID,
 		RelPath:          existing.RelPath,
+		DistPath:         existing.DistPath,
 		ObjectKey:        existing.ObjectKey,
 		MD5:              existing.MD5,
 		SHA1:             existing.SHA1,

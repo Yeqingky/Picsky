@@ -14,6 +14,7 @@ import {
   Play,
   Plus,
   RotateCcw,
+  Route,
   Save,
   ScanSearch,
   Server,
@@ -75,7 +76,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/too
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useDelayedLoading } from '../../hooks/useDelayedLoading';
 import { cn } from '../../lib/utils';
-import { PATH_TEMPLATE_EXT_SUFFIX, PATH_TEMPLATE_VARIABLE_RE } from '../../lib/pathTemplate';
+import {
+  DISTRIBUTION_TEMPLATE_VARIABLE_RE,
+  PATH_TEMPLATE_EXT_SUFFIX,
+  PATH_TEMPLATE_VARIABLE_RE,
+} from '../../lib/pathTemplate';
 import { copyText } from '../../utils/clipboard';
 import { formatDateTime, formatDuration } from '../../utils/format';
 import {
@@ -214,6 +219,11 @@ const POLICY_TABS = [
   { id: 'connection', labelKey: 'connection', icon: <Server className={TAB_ICON_CLASS} /> },
   { id: 'path', labelKey: 'path', icon: <FolderTree className={TAB_ICON_CLASS} /> },
   { id: 'urls', labelKey: 'urls', icon: <Globe className={TAB_ICON_CLASS} /> },
+  {
+    id: 'distributionPath',
+    labelKey: 'distributionPath',
+    icon: <Route className={TAB_ICON_CLASS} />,
+  },
   { id: 'conflict', labelKey: 'conflict', icon: <Shuffle className={TAB_ICON_CLASS} /> },
   {
     id: 'scan',
@@ -247,10 +257,20 @@ const TEMPLATE_VARIABLE_GROUPS = [
   },
 ] as const;
 
+const DISTRIBUTION_VARIABLE_GROUPS = [
+  {
+    id: 'distribution',
+    label: 'adminPolicies.edit.variable.group.distribution',
+    variables: ['{policy_id}', '{storage_path}'],
+  },
+  ...TEMPLATE_VARIABLE_GROUPS,
+] as const;
+
 const SEQ_RE = /\{seq\}/;
 const URL_RE = /^https?:\/\//i;
 
 const DEFAULT_PATH_TEMPLATE = '{md5:2}/{md5}.{ext}';
+const DEFAULT_DISTRIBUTION_TEMPLATE = '/{policy_id}/{storage_path}';
 const CLOUDREVE_DEFAULT_PATH_TEMPLATE = '{md5:2}/{md5}.{ext}';
 const CLOUDREVE_DEFAULT_DIRECTORY = '/picsky';
 /** FTP 远程目录留空表示服务器根目录, 不套用 Cloudreve 的默认目录 */
@@ -298,6 +318,7 @@ interface FormState {
   acgfakaCookieExpires: string;
   acgfakaLoggedIn: boolean;
   pathTemplate: string;
+  distributionTemplate: string;
   conflictPolicy: ConflictPolicy;
   reuseReleasedSeq: boolean;
   /** 策略级单对象上限 (字节); '' 表示沿用驱动上限 */
@@ -410,6 +431,7 @@ function formStateFromPolicy(policy: AdminPolicy): FormState {
     acgfakaCookieExpires: policy.secrets?.cookie_expires ?? '',
     acgfakaLoggedIn: (policy.secrets?.cookie ?? '') !== '',
     pathTemplate: policy.path_template,
+    distributionTemplate: policy.distribution_template,
     conflictPolicy: policy.conflict_policy,
     reuseReleasedSeq: policy.reuse_released_seq,
     maxFileSize: policy.max_file_size_bytes > 0 ? String(policy.max_file_size_bytes) : '',
@@ -649,7 +671,11 @@ export default function AdminPolicyEditPage() {
   const localDistribution = form?.distribution === 'local';
   const availableTabs = (
     isEdit ? POLICY_TABS : POLICY_TABS.filter((item) => item.id !== 'scan')
-  ).filter((item) => !(localDistribution && item.id === 'scan'));
+  ).filter(
+    (item) =>
+      !(localDistribution && item.id === 'scan') &&
+      !(!localDistribution && item.id === 'distributionPath'),
+  );
   const hiddenTabs = formURLFromBackend
     ? (TYPE_HIDDEN_TABS[form?.type ?? ''] ?? URL_BACKEND_HIDDEN_TABS)
     : [];
@@ -665,6 +691,7 @@ export default function AdminPolicyEditPage() {
   };
 
   const pathInputRef = useRef<HTMLInputElement | null>(null);
+  const distributionInputRef = useRef<HTMLInputElement | null>(null);
   const syncedPolicyRef = useRef<number | null>(null);
   const presetAppliedRef = useRef(false);
 
@@ -768,6 +795,7 @@ export default function AdminPolicyEditPage() {
         typeof rawTemplate === 'string' && rawTemplate.trim() !== ''
           ? rawTemplate
           : DEFAULT_PATH_TEMPLATE,
+      distributionTemplate: DEFAULT_DISTRIBUTION_TEMPLATE,
       conflictPolicy:
         CONFLICT_OPTIONS.find((option) => option === rawConflict) ?? DEFAULT_CONFLICT_POLICY,
       reuseReleasedSeq: false,
@@ -788,6 +816,7 @@ export default function AdminPolicyEditPage() {
   } = useMutation({ mutationFn: adminPoliciesApi.preview });
 
   const debouncedTemplate = useDebouncedValue(form?.pathTemplate ?? '', 400);
+  const debouncedDistributionTemplate = useDebouncedValue(form?.distributionTemplate ?? '', 400);
   const previewSkeleton = useDelayedLoading(previewPending);
   const usesPathTemplate = !formURLFromBackend || form?.type === 'cloudreve';
 
@@ -800,12 +829,24 @@ export default function AdminPolicyEditPage() {
     }
     runPreview({
       path_template: template,
+      distribution_template:
+        form?.distribution === 'local' ? debouncedDistributionTemplate.trim() : undefined,
+      policy_id: isEdit ? numericId : undefined,
       md5: PREVIEW_MD5,
       sha256: PREVIEW_SHA256,
       sha512: PREVIEW_SHA512,
       ext: 'png',
     });
-  }, [debouncedTemplate, usesPathTemplate, runPreview, resetPreview]);
+  }, [
+    debouncedTemplate,
+    debouncedDistributionTemplate,
+    form?.distribution,
+    isEdit,
+    numericId,
+    usesPathTemplate,
+    runPreview,
+    resetPreview,
+  ]);
 
   /* ---------------------------------------------------------------- 校验 */
 
@@ -826,6 +867,24 @@ export default function AdminPolicyEditPage() {
 
       if (SEQ_RE.test(template) && form.conflictPolicy !== 'rename') {
         next.conflictPolicy = t('adminPolicies.edit.error.seqRequiresRename');
+      }
+    }
+
+    if (form.distribution === 'local') {
+      const template = form.distributionTemplate.trim().replace(/^\//, '');
+      if (template === '') {
+        next.distributionTemplate = t('adminPolicies.edit.error.distributionTemplateRequired');
+      } else if (!DISTRIBUTION_TEMPLATE_VARIABLE_RE.test(template)) {
+        next.distributionTemplate = t('adminPolicies.edit.error.distributionTemplateVariable');
+      } else if (
+        template.startsWith('/') ||
+        template.includes('//') ||
+        template.includes('..') ||
+        template.endsWith('/')
+      ) {
+        next.distributionTemplate = t('adminPolicies.edit.error.distributionTemplateInvalid');
+      } else if (SEQ_RE.test(template) && !SEQ_RE.test(form.pathTemplate)) {
+        next.distributionTemplate = t('adminPolicies.edit.error.distributionTemplateSeq');
       }
     }
 
@@ -1045,6 +1104,7 @@ export default function AdminPolicyEditPage() {
           max_file_size_bytes: maxFileSizeBytes,
           concurrency_limit: concurrencyLimit,
           path_template: isCloudreve ? form.pathTemplate.trim() : DEFAULT_PATH_TEMPLATE,
+          distribution_template: '',
           conflict_policy: DEFAULT_CONFLICT_POLICY,
           reuse_released_seq: isCloudreve ? form.reuseReleasedSeq : false,
           config: isCloudreve
@@ -1077,6 +1137,8 @@ export default function AdminPolicyEditPage() {
           max_file_size_bytes: maxFileSizeBytes,
           concurrency_limit: concurrencyLimit,
           path_template: form.pathTemplate.trim(),
+          distribution_template:
+            form.distribution === 'local' ? form.distributionTemplate.trim() : '',
           conflict_policy: form.conflictPolicy,
           reuse_released_seq: form.reuseReleasedSeq,
           config: isFtp
@@ -1496,6 +1558,7 @@ export default function AdminPolicyEditPage() {
               cloudreveRefreshExpires: form.cloudreveRefreshExpires,
               cloudreveAccessExpires: form.cloudreveAccessExpires,
               pathTemplate: form.pathTemplate,
+              distributionTemplate: form.distributionTemplate,
               conflictPolicy: form.conflictPolicy,
               reuseReleasedSeq: form.reuseReleasedSeq,
               maxFileSize: form.maxFileSize,
@@ -1598,6 +1661,9 @@ export default function AdminPolicyEditPage() {
         next.cloudreveAccessExpires = patch.cloudreveAccessExpires;
       }
       if (patch.pathTemplate !== undefined) next.pathTemplate = patch.pathTemplate;
+      if (patch.distributionTemplate !== undefined) {
+        next.distributionTemplate = patch.distributionTemplate;
+      }
       if (patch.conflictPolicy !== undefined) next.conflictPolicy = patch.conflictPolicy;
       if (patch.reuseReleasedSeq !== undefined) next.reuseReleasedSeq = patch.reuseReleasedSeq;
       if (urls !== undefined) next.urls = urls;
@@ -1631,18 +1697,25 @@ export default function AdminPolicyEditPage() {
     return null;
   };
 
-  const insertVariable = (variable: string) => {
+  const insertVariable = (variable: string, target: 'path' | 'distributionPath' = 'path') => {
     if (form === null) return;
-    const element = pathInputRef.current;
-    const current = form.pathTemplate;
+    const isDistribution = target === 'distributionPath';
+    const element = isDistribution ? distributionInputRef.current : pathInputRef.current;
+    const current = isDistribution ? form.distributionTemplate : form.pathTemplate;
     if (element === null) {
-      updateForm({ pathTemplate: current + variable });
+      updateForm(
+        isDistribution
+          ? { distributionTemplate: current + variable }
+          : { pathTemplate: current + variable },
+      );
       return;
     }
     const start = element.selectionStart ?? current.length;
     const end = element.selectionEnd ?? start;
     const nextTemplate = current.slice(0, start) + variable + current.slice(end);
-    updateForm({ pathTemplate: nextTemplate });
+    updateForm(
+      isDistribution ? { distributionTemplate: nextTemplate } : { pathTemplate: nextTemplate },
+    );
     const caret = start + variable.length;
     window.requestAnimationFrame(() => {
       element.focus();
@@ -1650,7 +1723,10 @@ export default function AdminPolicyEditPage() {
     });
   };
 
-  const renderTemplateVariable = (variable: string) => {
+  const renderTemplateVariable = (
+    variable: string,
+    target: 'path' | 'distributionPath' = 'path',
+  ) => {
     const token = variable.slice(1, -1);
     const separator = token.indexOf(':');
     const name = separator >= 0 ? token.slice(0, separator) : token;
@@ -1658,6 +1734,12 @@ export default function AdminPolicyEditPage() {
 
     let label = variable;
     switch (name) {
+      case 'policy_id':
+        label = t('adminPolicies.edit.variable.policyId');
+        break;
+      case 'storage_path':
+        label = t('adminPolicies.edit.variable.storagePath');
+        break;
       case 'md5':
         label =
           length === ''
@@ -1691,7 +1773,7 @@ export default function AdminPolicyEditPage() {
             variant="outline"
             size="sm"
             className="font-mono"
-            onClick={() => insertVariable(variable)}
+            onClick={() => insertVariable(variable, target)}
           >
             {variable}
           </Button>
@@ -1704,7 +1786,7 @@ export default function AdminPolicyEditPage() {
   };
 
   const referenceUrls = useMemo(() => {
-    const relPath = preview?.rel_path;
+    const relPath = preview?.dist_path || preview?.rel_path;
     if (relPath === undefined || relPath === '') return [];
     return (
       form?.urls.map((row, index) => ({
@@ -1714,10 +1796,12 @@ export default function AdminPolicyEditPage() {
         is_default: index === 0,
       })) ?? []
     );
-  }, [form?.urls, preview?.rel_path, t]);
+  }, [form?.urls, preview?.dist_path, preview?.rel_path, t]);
 
   // 冲突策略示例只使用列表首项 (默认域名)
   const defaultDomainUrl = form?.urls[0]?.url.trim().replace(/\/+$/, '') ?? '';
+  const previewURLPath = preview?.dist_path || preview?.rel_path || '';
+  const previewConflictURLPath = preview?.conflict_dist_path || preview?.conflict_rel_path || '';
 
   /* ---------------------------------------------------------------- 渲染 */
 
@@ -1906,7 +1990,9 @@ export default function AdminPolicyEditPage() {
           {visibleTabs.map((item) => (
             <TabsTrigger key={item.id} value={item.id}>
               {item.icon}
-              {t(`adminPolicies.edit.section.${item.labelKey}`)}
+              {item.id === 'path' && localDistribution
+                ? t('adminPolicies.edit.section.storagePath')
+                : t(`adminPolicies.edit.section.${item.labelKey}`)}
             </TabsTrigger>
           ))}
         </TabsList>
@@ -2710,8 +2796,16 @@ export default function AdminPolicyEditPage() {
             <div className="flex flex-col gap-4">
               <FormField
                 id="policy-path-template"
-                label={t('adminPolicies.edit.field.pathTemplate')}
-                hint={t('adminPolicies.edit.section.pathHint')}
+                label={
+                  localDistribution
+                    ? t('adminPolicies.edit.field.storagePath')
+                    : t('adminPolicies.edit.field.pathTemplate')
+                }
+                hint={
+                  localDistribution
+                    ? t('adminPolicies.edit.section.storagePathHint')
+                    : t('adminPolicies.edit.section.pathHint')
+                }
                 error={errorFor('pathTemplate')}
               >
                 <Input
@@ -2732,7 +2826,7 @@ export default function AdminPolicyEditPage() {
                   {TEMPLATE_VARIABLE_GROUPS.map((group) => (
                     <div key={group.id} className="flex flex-wrap items-center gap-1">
                       <span className="text-muted-foreground mr-1 text-xs">{t(group.label)}</span>
-                      {group.variables.map(renderTemplateVariable)}
+                      {group.variables.map((variable) => renderTemplateVariable(variable))}
                     </div>
                   ))}
                   <p className="text-muted-foreground text-xs">
@@ -2780,7 +2874,7 @@ export default function AdminPolicyEditPage() {
               ) : (
                 <div className="flex flex-col gap-3">
                   <PathReferenceRows relPath={preview.rel_path} objectKey={preview.object_key} />
-                  {!formURLFromBackend && (
+                  {!formURLFromBackend && !localDistribution && (
                     <>
                       <Separator />
                       <UrlReferenceList
@@ -2978,6 +3072,92 @@ export default function AdminPolicyEditPage() {
           </PolicySection>
         </TabsContent>
 
+        <TabsContent value="distributionPath" className={TAB_PANEL_CLASS}>
+          <PolicySection>
+            <div className="flex flex-col gap-4">
+              <FormField
+                id="policy-distribution-template"
+                label={t('adminPolicies.edit.field.distributionTemplate')}
+                hint={t('adminPolicies.edit.section.distributionPathHint')}
+                error={errorFor('distributionTemplate')}
+              >
+                <Input
+                  id="policy-distribution-template"
+                  ref={distributionInputRef}
+                  value={form.distributionTemplate}
+                  onChange={(event) => updateForm({ distributionTemplate: event.target.value })}
+                  placeholder={t('adminPolicies.edit.field.distributionTemplatePlaceholder')}
+                  aria-invalid={errorFor('distributionTemplate') !== undefined}
+                  className="font-mono"
+                />
+              </FormField>
+              <div>
+                <p className="text-muted-foreground mb-1.5 text-sm">
+                  {t('adminPolicies.edit.variable.label')}
+                </p>
+                <div className="flex flex-col gap-2">
+                  {DISTRIBUTION_VARIABLE_GROUPS.map((group) => (
+                    <div key={group.id} className="flex flex-wrap items-center gap-1">
+                      <span className="text-muted-foreground mr-1 text-xs">{t(group.label)}</span>
+                      {group.variables.map((variable) =>
+                        renderTemplateVariable(variable, 'distributionPath'),
+                      )}
+                    </div>
+                  ))}
+                  <p className="text-muted-foreground text-xs">
+                    {t('adminPolicies.edit.variable.syntaxHint')}
+                  </p>
+                </div>
+              </div>
+              <p className="text-muted-foreground text-xs">
+                {t('adminPolicies.edit.variable.distributionNote')}
+              </p>
+
+              <Separator />
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-heading text-sm font-semibold">
+                  {t('adminPolicies.edit.preview.title')}
+                </h3>
+                <p className="text-muted-foreground text-xs">
+                  {t('adminPolicies.edit.preview.distributionSampleNote')}
+                </p>
+              </div>
+
+              {previewSkeleton ? (
+                <TextLinesSkeleton lines={3} />
+              ) : errors.pathTemplate !== undefined || errors.distributionTemplate !== undefined ? (
+                <p className="text-muted-foreground text-sm">
+                  {t('adminPolicies.edit.preview.invalid')}
+                </p>
+              ) : previewError !== null ? (
+                <Alert variant="destructive">
+                  <AlertDescription>
+                    {t('adminPolicies.edit.preview.failed')}:{' '}
+                    {errorText(previewError, t('common.state.failed'))}
+                  </AlertDescription>
+                </Alert>
+              ) : preview === undefined ? (
+                <TextLineSkeleton width="60%" />
+              ) : (
+                <div className="flex flex-col gap-3">
+                  <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-1.5">
+                    <span className="text-muted-foreground text-sm">
+                      {t('adminPolicies.edit.preview.distributionPath')}
+                    </span>
+                    <span className="font-mono text-sm break-all">{preview.dist_path}</span>
+                  </div>
+                  <Separator />
+                  <UrlReferenceList
+                    title={t('adminPolicies.edit.preview.urls')}
+                    items={referenceUrls}
+                    emptyText={t('adminPolicies.edit.reference.emptyUrls')}
+                  />
+                </div>
+              )}
+            </div>
+          </PolicySection>
+        </TabsContent>
+
         <TabsContent value="conflict" className={TAB_PANEL_CLASS}>
           <PolicySection>
             <div className="flex flex-col gap-4">
@@ -3046,7 +3226,7 @@ export default function AdminPolicyEditPage() {
                         {t('adminPolicies.edit.conflictExample.existing')}:
                       </span>
                       <span className="font-mono break-all">
-                        {`${defaultDomainUrl}/${preview.rel_path}`}
+                        {`${defaultDomainUrl}/${previewURLPath}`}
                       </span>
                       {form.conflictPolicy === 'rename' && (
                         <>
@@ -3054,7 +3234,7 @@ export default function AdminPolicyEditPage() {
                             {t('adminPolicies.edit.conflictExample.rename')}:
                           </span>
                           <span className="font-mono break-all">
-                            {`${defaultDomainUrl}/${preview.conflict_rel_path}`}
+                            {`${defaultDomainUrl}/${previewConflictURLPath}`}
                           </span>
                         </>
                       )}

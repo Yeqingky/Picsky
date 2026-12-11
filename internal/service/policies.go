@@ -63,14 +63,16 @@ type URLInput struct {
 
 // PolicyInput 是策略创建/更新入参.
 type PolicyInput struct {
-	Name             string  `json:"name"`
-	Hint             *string `json:"hint"`
-	Type             string  `json:"type"`
-	Distribution     string  `json:"distribution"`
-	Enabled          *bool   `json:"enabled"`
-	PathTemplate     string  `json:"path_template"`
-	ConflictPolicy   string  `json:"conflict_policy"`
-	ReuseReleasedSeq *bool   `json:"reuse_released_seq"`
+	Name         string  `json:"name"`
+	Hint         *string `json:"hint"`
+	Type         string  `json:"type"`
+	Distribution string  `json:"distribution"`
+	Enabled      *bool   `json:"enabled"`
+	PathTemplate string  `json:"path_template"`
+	// DistributionTemplate 是本地分发的路径模板; 远程分发时必须为空.
+	DistributionTemplate string `json:"distribution_template"`
+	ConflictPolicy       string `json:"conflict_policy"`
+	ReuseReleasedSeq     *bool  `json:"reuse_released_seq"`
 	// MaxFileSizeBytes 是策略级单对象上限 (字节); 0 表示不限. 不能超过驱动声明与系统基线.
 	MaxFileSizeBytes *int64 `json:"max_file_size_bytes"`
 	// ConcurrencyLimit 是策略允许同时执行外部写入的最大上传数.
@@ -506,6 +508,29 @@ func (p *Policies) Validate(in *PolicyInput, policy *model.StoragePolicy) error 
 	if err := storage.ValidateTemplate(in.PathTemplate); err != nil {
 		return apperr.ErrInvalidRequest.WithMessage(err.Error())
 	}
+	if in.Distribution == model.DistributionLocal {
+		template := strings.TrimSpace(in.DistributionTemplate)
+		if template == "" {
+			if policy != nil {
+				template = strings.TrimSpace(policy.DistributionTemplate)
+			}
+			if template == "" {
+				template = storage.DefaultDistributionTemplate
+			}
+		}
+		if err := storage.ValidateDistributionTemplate(template); err != nil {
+			return apperr.ErrInvalidRequest.WithMessage(err.Error())
+		}
+		if strings.Contains(template, "{seq}") && !strings.Contains(in.PathTemplate, "{seq}") {
+			return apperr.ErrInvalidRequest.WithMessage("分发路径中的 {seq} 需要存储路径同时使用 {seq}")
+		}
+		in.DistributionTemplate = template
+	} else {
+		if strings.TrimSpace(in.DistributionTemplate) != "" {
+			return apperr.ErrInvalidRequest.WithMessage("分发路径仅适用于本地分发")
+		}
+		in.DistributionTemplate = ""
+	}
 	switch in.ConflictPolicy {
 	case model.ConflictRename, model.ConflictSkip:
 	default:
@@ -724,21 +749,22 @@ func (p *Policies) Create(in PolicyInput, actor *Principal, ip, userAgent string
 		concurrency = *in.ConcurrencyLimit
 	}
 	policy := model.StoragePolicy{
-		Name:             in.Name,
-		Type:             in.Type,
-		Distribution:     in.Distribution,
-		Enabled:          enabled,
-		PathTemplate:     in.PathTemplate,
-		ConflictPolicy:   in.ConflictPolicy,
-		ReuseReleasedSeq: reuseReleased,
-		MaxFileSizeBytes: maxFileSize,
-		ConcurrencyLimit: concurrency,
-		Hint:             hint,
-		Config:           string(configJSON),
-		Secrets:          secrets,
-		Sort:             sortOrder,
-		CreatedAt:        nowUTC(),
-		UpdatedAt:        nowUTC(),
+		Name:                 in.Name,
+		Type:                 in.Type,
+		Distribution:         in.Distribution,
+		Enabled:              enabled,
+		PathTemplate:         in.PathTemplate,
+		DistributionTemplate: in.DistributionTemplate,
+		ConflictPolicy:       in.ConflictPolicy,
+		ReuseReleasedSeq:     reuseReleased,
+		MaxFileSizeBytes:     maxFileSize,
+		ConcurrencyLimit:     concurrency,
+		Hint:                 hint,
+		Config:               string(configJSON),
+		Secrets:              secrets,
+		Sort:                 sortOrder,
+		CreatedAt:            nowUTC(),
+		UpdatedAt:            nowUTC(),
 	}
 	if err := p.db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&policy).Error; err != nil {
@@ -916,20 +942,21 @@ func (p *Policies) Update(id int64, in PolicyInput, actor *Principal, ip, userAg
 		concurrency = model.DefaultConcurrencyLimit
 	}
 	updates := map[string]any{
-		"name":                in.Name,
-		"type":                in.Type,
-		"distribution":        in.Distribution,
-		"enabled":             enabled,
-		"hint":                hint,
-		"path_template":       in.PathTemplate,
-		"conflict_policy":     in.ConflictPolicy,
-		"reuse_released_seq":  reuseReleased,
-		"max_file_size_bytes": maxFileSize,
-		"concurrency_limit":   concurrency,
-		"config":              string(configJSON),
-		"secrets":             secrets,
-		"sort":                sortOrder,
-		"updated_at":          nowUTC(),
+		"name":                  in.Name,
+		"type":                  in.Type,
+		"distribution":          in.Distribution,
+		"enabled":               enabled,
+		"hint":                  hint,
+		"path_template":         in.PathTemplate,
+		"distribution_template": in.DistributionTemplate,
+		"conflict_policy":       in.ConflictPolicy,
+		"reuse_released_seq":    reuseReleased,
+		"max_file_size_bytes":   maxFileSize,
+		"concurrency_limit":     concurrency,
+		"config":                string(configJSON),
+		"secrets":               secrets,
+		"sort":                  sortOrder,
+		"updated_at":            nowUTC(),
 	}
 	if err := p.db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Model(&model.StoragePolicy{}).Where("id = ?", policy.ID).Updates(updates).Error; err != nil {
@@ -1060,20 +1087,23 @@ func (p *Policies) Test(ctx context.Context, id int64) (time.Duration, error) {
 
 // PreviewInput 是路径预览入参.
 type PreviewInput struct {
-	PathTemplate string  `json:"path_template"`
-	MD5          *string `json:"md5"`
-	SHA256       *string `json:"sha256"`
-	SHA512       *string `json:"sha512"`
-	Ext          *string `json:"ext"`
-	PolicyID     *int64  `json:"policy_id"`
+	PathTemplate         string  `json:"path_template"`
+	DistributionTemplate string  `json:"distribution_template"`
+	MD5                  *string `json:"md5"`
+	SHA256               *string `json:"sha256"`
+	SHA512               *string `json:"sha512"`
+	Ext                  *string `json:"ext"`
+	PolicyID             *int64  `json:"policy_id"`
 }
 
 // PreviewResult 是路径预览结果.
 type PreviewResult struct {
-	RelPath         string           `json:"rel_path"`
-	ObjectKey       string           `json:"object_key"`
-	ConflictRelPath string           `json:"conflict_rel_path"` // 冲突重命名后的示例路径
-	URLs            []PreviewURLItem `json:"urls"`
+	RelPath          string           `json:"rel_path"`
+	DistPath         string           `json:"dist_path"`
+	ObjectKey        string           `json:"object_key"`
+	ConflictRelPath  string           `json:"conflict_rel_path"`  // 冲突重命名后的示例路径
+	ConflictDistPath string           `json:"conflict_dist_path"` // 冲突重命名后的示例分发路径
+	URLs             []PreviewURLItem `json:"urls"`
 }
 
 // PreviewURLItem 是预览中的单个域名 URL.
@@ -1086,14 +1116,20 @@ type PreviewURLItem struct {
 // Preview 渲染示例路径; 与上传共用同一渲染函数.
 func (p *Policies) Preview(in PreviewInput) (*PreviewResult, error) {
 	template := in.PathTemplate
+	distTemplate := strings.TrimSpace(in.DistributionTemplate)
+	previewPolicyID := int64(1)
 	var urls []model.PolicyURL
 	if in.PolicyID != nil {
 		policy, err := p.Get(*in.PolicyID)
 		if err != nil {
 			return nil, err
 		}
+		previewPolicyID = policy.ID
 		if template == "" {
 			template = policy.PathTemplate
+		}
+		if distTemplate == "" && policy.Distribution == model.DistributionLocal {
+			distTemplate = strings.TrimSpace(policy.DistributionTemplate)
 		}
 		urls, err = p.URLs(policy.ID)
 		if err != nil {
@@ -1143,11 +1179,51 @@ func (p *Policies) Preview(in PreviewInput) (*PreviewResult, error) {
 		return nil, apperr.ErrInvalidRequest.WithMessage(err.Error())
 	}
 	objectKey := storage.NormalizeObjectKey("", relPath)
-	result := &PreviewResult{RelPath: relPath, ObjectKey: objectKey, ConflictRelPath: conflictRelPath, URLs: []PreviewURLItem{}}
+	distPath := ""
+	conflictDistPath := ""
+	if distTemplate != "" {
+		render := func(storagePath string, sequence uint64) (string, error) {
+			renderer, err := storage.NewDistributionRenderer(distTemplate, storage.PathVars{
+				MD5:         md5Value,
+				SHA256:      sha256Value,
+				SHA512:      sha512Value,
+				Ext:         extValue,
+				PolicyID:    strconv.FormatInt(previewPolicyID, 10),
+				StoragePath: storagePath,
+			})
+			if err != nil {
+				return "", err
+			}
+			if renderer.HasSequence() {
+				return renderer.Render(sequence)
+			}
+			return renderer.Render(0)
+		}
+		distPath, err = render(relPath, 1)
+		if err != nil {
+			return nil, apperr.ErrInvalidRequest.WithMessage(err.Error())
+		}
+		conflictDistPath, err = render(conflictRelPath, 2)
+		if err != nil {
+			return nil, apperr.ErrInvalidRequest.WithMessage(err.Error())
+		}
+	}
+	resultURLPath := relPath
+	if distPath != "" {
+		resultURLPath = distPath
+	}
+	result := &PreviewResult{
+		RelPath:          relPath,
+		DistPath:         distPath,
+		ObjectKey:        objectKey,
+		ConflictRelPath:  conflictRelPath,
+		ConflictDistPath: conflictDistPath,
+		URLs:             []PreviewURLItem{},
+	}
 	for _, url := range urls {
 		result.URLs = append(result.URLs, PreviewURLItem{
 			Alias:     url.Alias,
-			URL:       storage.JoinURL(url.URL, relPath),
+			URL:       storage.JoinURL(url.URL, resultURLPath),
 			IsDefault: url.IsDefault,
 		})
 	}

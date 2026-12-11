@@ -1,6 +1,7 @@
 package migrations
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -313,6 +314,72 @@ type userBeforeRestoreGroup struct {
 }
 
 func (userBeforeRestoreGroup) TableName() string { return "users" }
+
+func TestLocalDistributionPathMigration(t *testing.T) {
+	database := newEmailNormalizationTestDB(t, "local-distribution-migration")
+	if err := database.AutoMigrate(&SchemaMigration{}, &model.StoragePolicy{}, &model.Image{}); err != nil {
+		t.Fatalf("准备旧版表结构失败: %v", err)
+	}
+	now := time.Now().UTC()
+	policy := model.StoragePolicy{
+		Name:           "旧本地策略",
+		Type:           "webdav",
+		Distribution:   model.DistributionLocal,
+		Enabled:        true,
+		PathTemplate:   "{md5}.{ext}",
+		ConflictPolicy: model.ConflictRename,
+		Config:         "{}",
+		CreatedAt:      now,
+		UpdatedAt:      now,
+	}
+	if err := database.Create(&policy).Error; err != nil {
+		t.Fatalf("写入旧策略失败: %v", err)
+	}
+	image := model.Image{
+		UserID:           1,
+		PolicyID:         policy.ID,
+		RelPath:          "ab/old.png",
+		ObjectKey:        "ab/old.png",
+		MD5:              strings.Repeat("a", 32),
+		SHA1:             strings.Repeat("b", 40),
+		SHA256:           strings.Repeat("c", 64),
+		SHA512:           strings.Repeat("d", 128),
+		Size:             1,
+		Kind:             model.KindImage,
+		Format:           "png",
+		Ext:              "png",
+		MIME:             "image/png",
+		OriginalFilename: "old.png",
+		URL:              "https://dav.example.com/ab/old.png",
+		Source:           model.SourceWeb,
+		CreatedAt:        now,
+	}
+	if err := database.Create(&image).Error; err != nil {
+		t.Fatalf("写入旧图片失败: %v", err)
+	}
+	if err := database.Create(&SchemaMigration{Version: 23, AppliedAt: now}).Error; err != nil {
+		t.Fatalf("写入迁移版本失败: %v", err)
+	}
+
+	if err := Run(database); err != nil {
+		t.Fatalf("升级迁移失败: %v", err)
+	}
+
+	var migratedPolicy model.StoragePolicy
+	if err := database.First(&migratedPolicy, policy.ID).Error; err != nil {
+		t.Fatalf("读取迁移后的策略失败: %v", err)
+	}
+	if migratedPolicy.DistributionTemplate != "/{storage_path}" {
+		t.Errorf("旧本地策略分发模板 = %q, 期望 /{storage_path}", migratedPolicy.DistributionTemplate)
+	}
+	var migratedImage model.Image
+	if err := database.First(&migratedImage, image.ID).Error; err != nil {
+		t.Fatalf("读取迁移后的图片失败: %v", err)
+	}
+	if migratedImage.DistPath != image.RelPath {
+		t.Errorf("旧图片分发路径 = %q, 期望 %q", migratedImage.DistPath, image.RelPath)
+	}
+}
 
 func TestSequenceCounterMigrationConvertsLegacyRows(t *testing.T) {
 	database, err := gorm.Open(sqlite.Open("file:sequence-counter-migration?mode=memory&cache=shared"), &gorm.Config{})

@@ -10,12 +10,18 @@ import (
 	"strings"
 )
 
+// DefaultDistributionTemplate 是本地分发路径的默认模板.
+const DefaultDistributionTemplate = "/{policy_id}/{storage_path}"
+
 // PathVars 是魔法路径模板可用的变量值.
 type PathVars struct {
 	MD5    string
 	SHA256 string
 	SHA512 string
 	Ext    string
+	// PolicyID 与 StoragePath 仅用于本地分发路径模板.
+	PolicyID    string
+	StoragePath string
 }
 
 // 路径长度限制.
@@ -44,6 +50,20 @@ func NewPathRenderer(template string, vars PathVars) (*PathRenderer, error) {
 	if err := ValidateTemplate(template); err != nil {
 		return nil, err
 	}
+	return newPathRenderer(template, vars)
+}
+
+// NewDistributionRenderer 校验并解析本地分发路径模板.
+func NewDistributionRenderer(template string, vars PathVars) (*PathRenderer, error) {
+	if err := ValidateDistributionTemplate(template); err != nil {
+		return nil, err
+	}
+	normalized := strings.TrimPrefix(strings.TrimSpace(template), "/")
+	return newPathRenderer(normalized, vars)
+}
+
+// newPathRenderer 解析已校验的模板.
+func newPathRenderer(template string, vars PathVars) (*PathRenderer, error) {
 	renderer := &PathRenderer{}
 	var base strings.Builder
 	for i := 0; i < len(template); {
@@ -309,6 +329,22 @@ func renderToken(token string, vars PathVars) (string, error) {
 			return "", fmt.Errorf("变量不支持截断: {%s}", token)
 		}
 		return RandomUUID()
+	case "policy_id":
+		if hasLimit {
+			return "", fmt.Errorf("变量不支持截断: {%s}", token)
+		}
+		if vars.PolicyID == "" {
+			return "", errors.New("变量 {policy_id} 缺少存储策略 ID")
+		}
+		return vars.PolicyID, nil
+	case "storage_path":
+		if hasLimit {
+			return "", fmt.Errorf("变量不支持截断: {%s}", token)
+		}
+		if vars.StoragePath == "" {
+			return "", errors.New("变量 {storage_path} 缺少存储路径")
+		}
+		return vars.StoragePath, nil
 	default:
 		return "", fmt.Errorf("未知路径变量: {%s}", token)
 	}
@@ -350,26 +386,44 @@ func validateTruncation(name string, limit int) error {
 	return nil
 }
 
-// ValidateTemplate 校验模板: 必须含除 {ext} 外的至少一个变量, 不允许上跳与绝对路径.
+// ValidateTemplate 校验存储路径模板: 必须含除 {ext} 外的至少一个变量, 不允许上跳与绝对路径.
 func ValidateTemplate(template string) error {
-	if strings.TrimSpace(template) == "" {
-		return errors.New("魔法路径模板不能为空")
+	return validatePathTemplate(template, false)
+}
+
+// ValidateDistributionTemplate 校验本地分发路径模板: 允许开头的 /, 不强制以 .{ext} 结尾,
+// 并额外允许 {policy_id} 与 {storage_path}.
+func ValidateDistributionTemplate(template string) error {
+	return validatePathTemplate(template, true)
+}
+
+func validatePathTemplate(raw string, distribution bool) error {
+	label := "魔法路径"
+	if distribution {
+		label = "分发路径"
+	}
+	template := strings.TrimSpace(raw)
+	if template == "" {
+		return fmt.Errorf("%s模板不能为空", label)
+	}
+	if distribution {
+		template = strings.TrimPrefix(template, "/")
 	}
 	if strings.HasPrefix(template, "/") {
-		return errors.New("魔法路径模板不能以 / 开头")
+		return fmt.Errorf("%s模板不能以 / 开头", label)
 	}
 	if strings.Contains(template, "//") {
-		return errors.New("魔法路径模板不能包含连续斜杠")
+		return fmt.Errorf("%s模板不能包含连续斜杠", label)
 	}
 	if strings.Contains(template, "..") {
-		return errors.New("魔法路径模板不能包含 ..")
+		return fmt.Errorf("%s模板不能包含 ..", label)
 	}
 	if len(template) > 255 {
-		return errors.New("魔法路径模板过长")
+		return fmt.Errorf("%s模板过长", label)
 	}
 	for _, segment := range strings.Split(template, "/") {
 		if segment == "" {
-			return errors.New("魔法路径模板不能包含空路径段")
+			return fmt.Errorf("%s模板不能包含空路径段", label)
 		}
 		if len(segment) > maxPathSegmentLen {
 			return fmt.Errorf("路径段超过 %d 字符: %s", maxPathSegmentLen, segment)
@@ -385,12 +439,14 @@ func ValidateTemplate(template string) error {
 		}
 		end := strings.IndexByte(template[i:], '}')
 		if end < 0 {
-			return fmt.Errorf("魔法路径模板存在未闭合变量: %s", template[i:])
+			return fmt.Errorf("%s模板存在未闭合变量: %s", label, template[i:])
 		}
 		token := template[i+1 : i+end]
 		name := token
+		hasLimit := false
 		if idx := strings.IndexByte(token, ':'); idx >= 0 {
 			name = token[:idx]
+			hasLimit = true
 			limit, err := strconv.Atoi(token[idx+1:])
 			if err != nil {
 				return fmt.Errorf("变量截断长度非法: {%s}", token)
@@ -406,18 +462,28 @@ func ValidateTemplate(template string) error {
 			sequenceCount++
 			requiredVariables++
 		case "ext":
+		case "policy_id", "storage_path":
+			if !distribution {
+				return fmt.Errorf("未知或不允许的路径变量: {%s}", token)
+			}
+			if hasLimit {
+				return fmt.Errorf("变量不支持截断: {%s}", token)
+			}
+			if name == "storage_path" {
+				requiredVariables++
+			}
 		default:
 			return fmt.Errorf("未知或不允许的路径变量: {%s}", token)
 		}
 		i += end + 1
 	}
 	if sequenceCount > 1 {
-		return errors.New("魔法路径模板最多包含一个 {seq}")
+		return fmt.Errorf("%s模板最多包含一个 {seq}", label)
 	}
 	if requiredVariables == 0 {
-		return errors.New("魔法路径模板必须包含除 {ext} 外的至少一个变量")
+		return fmt.Errorf("%s模板必须包含除 {ext} 外的至少一个变量", label)
 	}
-	if !strings.HasSuffix(template, ".{ext}") {
+	if !distribution && !strings.HasSuffix(template, ".{ext}") {
 		return errors.New("魔法路径模板必须以 .{ext} 结尾")
 	}
 	return nil

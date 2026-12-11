@@ -26,9 +26,9 @@ func (s *Server) serveDistribution(c *gin.Context) bool {
 		c.Status(http.StatusNotFound)
 		return true
 	}
-	relPath := strings.TrimPrefix(requestPath, prefix)
-	relPath = strings.TrimPrefix(relPath, "/")
-	if relPath == "" || storage.ValidateObjectKey(relPath) != nil {
+	distPath := strings.TrimPrefix(requestPath, prefix)
+	distPath = strings.TrimPrefix(distPath, "/")
+	if distPath == "" || storage.ValidateObjectKey(distPath) != nil {
 		c.Status(http.StatusNotFound)
 		return true
 	}
@@ -36,7 +36,7 @@ func (s *Server) serveDistribution(c *gin.Context) bool {
 	var record model.Image
 	err := s.svc.DB.Model(&model.Image{}).
 		Joins("JOIN storage_policies ON storage_policies.id = images.policy_id").
-		Where("images.rel_path = ? AND storage_policies.distribution = ?", relPath, model.DistributionLocal).
+		Where("images.dist_path = ? AND storage_policies.distribution = ?", distPath, model.DistributionLocal).
 		Order("images.id ASC").
 		First(&record).Error
 	switch {
@@ -44,7 +44,7 @@ func (s *Server) serveDistribution(c *gin.Context) bool {
 		c.Status(http.StatusNotFound)
 		return true
 	case err != nil:
-		s.log.Error("查询本地分发记录失败", "path", relPath, "error", err)
+		s.log.Error("查询本地分发记录失败", "path", distPath, "error", err)
 		c.Status(http.StatusInternalServerError)
 		return true
 	}

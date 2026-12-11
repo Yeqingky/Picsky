@@ -95,6 +95,11 @@ export const adminPolicies = {
       connection: '连接信息',
       path: '魔法路径',
       pathHint: '每个文件的相对路径生成规则, 需包含除 {ext} 外的至少一个变量并以 .{ext} 结尾.',
+      storagePath: '存储路径',
+      storagePathHint:
+        '仅用于后端对象存储位置; 对外链接由分发路径生成, 需包含除 {ext} 外的至少一个变量并以 .{ext} 结尾.',
+      distributionPath: '分发路径',
+      distributionPathHint: '仅本地分发可用; 支持魔法路径变量, 默认 /{policy_id}/{storage_path}.',
       urls: '分发域名',
       conflict: '冲突策略',
       conflictHint: '目标路径已存在时的处理方式; rename 使用递增序号, skip 不覆盖.',
@@ -207,6 +212,9 @@ export const adminPolicies = {
       passwordHide: '隐藏密码',
       pathTemplate: '路径模板',
       pathTemplatePlaceholder: '{md5:2}/{md5}.{ext}',
+      storagePath: '存储路径',
+      distributionTemplate: '分发路径',
+      distributionTemplatePlaceholder: '/{policy_id}/{storage_path}',
       conflictPolicy: '冲突策略',
       reuseReleasedSeq: '复用已释放的 {seq}',
       reuseReleasedSeqHint:
@@ -235,6 +243,10 @@ export const adminPolicies = {
       templateVariable: '路径模板必须包含除 {ext} 外的至少一个变量',
       templateInvalid: '模板不能以 / 开头, 不能包含连续 // 或 ..',
       templateExtSuffix: '路径模板必须以 .{ext} 结尾',
+      distributionTemplateRequired: '请填写分发路径',
+      distributionTemplateVariable: '分发路径必须包含除 {ext} 外的至少一个变量',
+      distributionTemplateInvalid: '分发路径不能包含连续 //, .. 或结尾斜杠',
+      distributionTemplateSeq: '分发路径中的 {seq} 需要存储路径同时使用 {seq}',
       urlAliasRequired: '请填写别名',
       urlRequired: '请填写域名 URL',
       urlInvalid: '地址必须以 http:// 或 https:// 开头',
@@ -266,7 +278,10 @@ export const adminPolicies = {
         hash: '哈希',
         random: '随机',
         syntax: '语法说明 / 实例',
+        distribution: '分发专用',
       },
+      policyId: '存储策略 ID',
+      storagePath: '存储路径',
       md5: '完整 MD5 (32 位十六进制)',
       md5Short: 'MD5 前 {{length}} 位',
       sha256: '完整 SHA-256 (64 位十六进制)',
@@ -277,6 +292,8 @@ export const adminPolicies = {
       uuid: '随机 UUIDv4; 本次路径生成后固定, 序号递增时不变',
       syntaxHint: '哈希变量可在名称后加 :x 截取前 x 位, 例如 {md5:2}, {sha256:16}.',
       note: '模板需包含除 {ext} 外的至少一个变量, 且必须以 .{ext} 结尾; 相同 SHA-256 会优先复用已有记录, 序号递增时其他变量保持不变.',
+      distributionNote:
+        '分发路径可使用 {policy_id} 与 {storage_path}; 这两个变量仅在分发路径中可用, 不使用 {storage_path} 时需自行保证 URL 唯一.',
     },
 
     preview: {
@@ -284,7 +301,10 @@ export const adminPolicies = {
       invalid: '填写包含除 {ext} 外变量的合法模板后显示预览.',
       failed: '预览失败',
       sampleNote: '预览使用示例值渲染: seq 1, md5 0f1e2d3c4b5a69788796a5b4c3d2e1f0, ext png.',
+      distributionSampleNote:
+        '预览使用示例值渲染: 策略 ID 1, seq 1, md5 0f1e2d3c4b5a69788796a5b4c3d2e1f0, ext png.',
       urls: '拼接后的域名 URL',
+      distributionPath: '分发路径',
     },
 
     conflictSeqHint:

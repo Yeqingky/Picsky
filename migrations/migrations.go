@@ -15,7 +15,7 @@ import (
 )
 
 // schemaVersion 是当前迁移版本, 每次结构变更递增并追加一个迁移函数.
-const schemaVersion = 23
+const schemaVersion = 24
 
 // SchemaMigration 记录已应用的迁移版本.
 type SchemaMigration struct {
@@ -282,6 +282,22 @@ var steps = map[int]func(*gorm.DB) error{
 		return db.Model(&model.Group{}).
 			Where("concurrency_limit <= ? OR concurrency_limit IS NULL", 0).
 			Update("concurrency_limit", model.DefaultGroupConcurrencyLimit).Error
+	},
+	24: func(db *gorm.DB) error {
+		// 本地分发拆分为存储路径与分发路径: 旧本地策略保留域名 + rel_path 的 URL,
+		// 因此分发模板使用 {storage_path}; 已有记录的分发路径回填为 rel_path.
+		if err := db.AutoMigrate(&model.StoragePolicy{}, &model.Image{}); err != nil {
+			return err
+		}
+		if err := db.Model(&model.StoragePolicy{}).
+			Where("distribution = ? AND (distribution_template = ? OR distribution_template IS NULL)",
+				model.DistributionLocal, "").
+			Update("distribution_template", "/{storage_path}").Error; err != nil {
+			return err
+		}
+		return db.Model(&model.Image{}).
+			Where("dist_path = ? OR dist_path IS NULL", "").
+			Update("dist_path", gorm.Expr("rel_path")).Error
 	},
 }
 

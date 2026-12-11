@@ -370,6 +370,7 @@ type imageDTO struct {
 	PolicyCapabilities []string  `json:"policy_capabilities"`
 	Kind               string    `json:"kind"`
 	RelPath            string    `json:"rel_path"`
+	DistPath           string    `json:"dist_path"`
 	ObjectKey          string    `json:"object_key"`
 	URL                string    `json:"url"`
 	ThumbnailURL       string    `json:"thumbnail_url,omitempty"`
@@ -404,6 +405,7 @@ type uploadDTO struct {
 	ID               int64     `json:"id"`
 	PolicyID         int64     `json:"policy_id"`
 	RelPath          string    `json:"rel_path"`
+	DistPath         string    `json:"dist_path"`
 	ObjectKey        string    `json:"object_key"`
 	URL              string    `json:"url"`
 	URLs             []urlDTO  `json:"urls"`
@@ -463,13 +465,28 @@ func (s *Server) metaFor(policyIDs []int64) (map[int64]*policyMeta, error) {
 	return metas, nil
 }
 
-// urlsFor 拼接策略域名与相对路径.
-func (s *Server) urlsFor(meta *policyMeta, relPath string) []urlDTO {
+// responsePath 返回记录用于分发域名的路径: 本地分发优先使用 dist_path.
+func responsePath(meta *policyMeta, record *model.Image) string {
+	if meta != nil && meta.Distribution == model.DistributionLocal {
+		if path := strings.Trim(record.DistPath, "/"); path != "" {
+			return path
+		}
+	}
+	relPath := strings.Trim(record.RelPath, "/")
+	if relPath == "" {
+		relPath = strings.Trim(record.ObjectKey, "/")
+	}
+	return relPath
+}
+
+// urlsFor 拼接策略域名与记录分发路径.
+func (s *Server) urlsFor(meta *policyMeta, record *model.Image) []urlDTO {
+	path := responsePath(meta, record)
 	urls := make([]urlDTO, 0, len(meta.URLs))
 	for _, item := range meta.URLs {
 		urls = append(urls, urlDTO{
 			Alias:     item.Alias,
-			URL:       storage.JoinURL(item.URL, relPath),
+			URL:       storage.JoinURL(item.URL, path),
 			IsDefault: item.IsDefault,
 		})
 	}
@@ -485,6 +502,7 @@ func (s *Server) toImageDTO(record *model.Image, meta *policyMeta, userEmail str
 		PolicyCapabilities: []string{},
 		Kind:               record.Kind,
 		RelPath:            record.RelPath,
+		DistPath:           record.DistPath,
 		ObjectKey:          record.ObjectKey,
 		URL:                record.URL,
 		URLs:               []urlDTO{},
@@ -508,14 +526,10 @@ func (s *Server) toImageDTO(record *model.Image, meta *policyMeta, userEmail str
 	if meta != nil {
 		dto.PolicyName = meta.Name
 		dto.PolicyCapabilities = meta.Capabilities
-		dto.URLs = s.urlsFor(meta, record.RelPath)
+		dto.URLs = s.urlsFor(meta, record)
 		if meta.DefaultURL != "" {
-			relPath := strings.Trim(record.RelPath, "/")
-			if relPath == "" {
-				relPath = record.ObjectKey
-			}
-			if relPath != "" {
-				dto.URL = storage.JoinURL(meta.DefaultURL, relPath)
+			if path := responsePath(meta, record); path != "" {
+				dto.URL = storage.JoinURL(meta.DefaultURL, path)
 			}
 		}
 		if spec, ok := storage.SpecOf(meta.Type); ok && spec.Has(storage.CapThumbnail) && spec.Thumbnail != nil {
@@ -558,19 +572,18 @@ func (s *Server) toUploadDTO(result *service.UploadResult) uploadDTO {
 	meta := &policyMeta{Name: "", URLs: result.URLs, Distribution: result.Distribution}
 	url := record.URL
 	if result.Distribution == model.DistributionLocal && len(meta.URLs) > 0 {
-		relPath := strings.Trim(record.RelPath, "/")
-		if relPath == "" {
-			relPath = record.ObjectKey
+		if path := responsePath(meta, record); path != "" {
+			url = storage.JoinURL(meta.URLs[0].URL, path)
 		}
-		url = storage.JoinURL(meta.URLs[0].URL, relPath)
 	}
 	return uploadDTO{
 		ID:               record.ID,
 		PolicyID:         record.PolicyID,
 		RelPath:          record.RelPath,
+		DistPath:         record.DistPath,
 		ObjectKey:        record.ObjectKey,
 		URL:              url,
-		URLs:             s.urlsFor(meta, record.RelPath),
+		URLs:             s.urlsFor(meta, record),
 		Hashes:           hashDTO{MD5: record.MD5, SHA256: record.SHA256, SHA512: record.SHA512},
 		Size:             record.Size,
 		Width:            record.Width,

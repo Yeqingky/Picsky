@@ -2929,6 +2929,9 @@ func TestLocalPolicyDistributionAndSharedDedup(t *testing.T) {
 	if strings.Contains(first.Record.URL, "picsky.example.com") {
 		t.Errorf("记录 URL 不应写入分发域名: %q", first.Record.URL)
 	}
+	if first.Record.DistPath != fmt.Sprintf("%d/%s", firstPolicy.ID, first.Record.RelPath) {
+		t.Errorf("默认分发路径 = %q, 期望策略 ID + 存储路径", first.Record.DistPath)
+	}
 
 	// 本地策略共用一套魔法路径与内容去重集合: 同内容上传到另一策略复用原记录.
 	second := f.mustUpload(f.admin, &secondPolicy.ID, "second.png", content)
@@ -2943,6 +2946,63 @@ func TestLocalPolicyDistributionAndSharedDedup(t *testing.T) {
 	third := f.mustUpload(f.admin, &secondPolicy.ID, "third.png", pngBytes(t, 72, 8, 8))
 	if third.Record.PolicyID != secondPolicy.ID {
 		t.Fatalf("不同内容应写入目标策略, 实际 %d", third.Record.PolicyID)
+	}
+}
+
+func TestLocalDistributionTemplate(t *testing.T) {
+	f := newFixture(t)
+	if err := f.svc.Settings.Update(map[string]string{
+		"site_url":          "https://picsky.example.com",
+		"distribution_path": "/i",
+	}); err != nil {
+		t.Fatalf("配置站点地址失败: %v", err)
+	}
+
+	policy, err := f.svc.Policies.Create(service.PolicyInput{
+		Name:                 "自定义分发路径",
+		Type:                 "webdav",
+		Distribution:         model.DistributionLocal,
+		Enabled:              new(true),
+		PathTemplate:         "{md5:2}/{md5}.{ext}",
+		DistributionTemplate: "/media/{storage_path}",
+		ConflictPolicy:       model.ConflictRename,
+		Config:               map[string]string{"endpoint": f.davEndpoint()},
+	}, f.admin, "127.0.0.1", "test-agent")
+	if err != nil {
+		t.Fatalf("创建自定义分发策略失败: %v", err)
+	}
+	result := f.mustUpload(f.admin, &policy.ID, "custom.png", pngBytes(t, 91, 8, 8))
+	if result.Record.DistPath != "media/"+result.Record.RelPath {
+		t.Errorf("自定义分发路径 = %q, 期望 media/存储路径", result.Record.DistPath)
+	}
+
+	if _, err := f.svc.Policies.Create(service.PolicyInput{
+		Name:                 "远程带分发路径",
+		Type:                 "webdav",
+		Distribution:         model.DistributionRemote,
+		Enabled:              new(false),
+		PathTemplate:         "{md5}.{ext}",
+		DistributionTemplate: "/{storage_path}",
+		ConflictPolicy:       model.ConflictRename,
+		Config:               map[string]string{"endpoint": f.davEndpoint()},
+		URLs: []service.URLInput{
+			{Alias: "CDN", URL: "https://cdn.example.com/image/", IsDefault: true},
+		},
+	}, f.admin, "127.0.0.1", "test-agent"); err == nil || !strings.Contains(err.Error(), "仅适用于本地分发") {
+		t.Fatalf("远程策略带分发路径应拒绝, 实际 %v", err)
+	}
+
+	if _, err := f.svc.Policies.Create(service.PolicyInput{
+		Name:                 "序号依赖",
+		Type:                 "webdav",
+		Distribution:         model.DistributionLocal,
+		Enabled:              new(true),
+		PathTemplate:         "{md5}.{ext}",
+		DistributionTemplate: "/{seq}/{storage_path}",
+		ConflictPolicy:       model.ConflictRename,
+		Config:               map[string]string{"endpoint": f.davEndpoint()},
+	}, f.admin, "127.0.0.1", "test-agent"); err == nil || !strings.Contains(err.Error(), "需要存储路径同时使用") {
+		t.Fatalf("分发路径序号依赖应拒绝, 实际 %v", err)
 	}
 }
 

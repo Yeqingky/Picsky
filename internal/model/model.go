@@ -93,14 +93,16 @@ type GroupPolicy struct {
 
 // StoragePolicy 是一条完整的存储策略: 后端, 前缀, 魔法路径, 冲突策略.
 type StoragePolicy struct {
-	ID               int64  `gorm:"primaryKey;autoIncrement" json:"id"`
-	Name             string `gorm:"size:64;not null;uniqueIndex" json:"name"`
-	Type             string `gorm:"size:32;not null" json:"type"`
-	Distribution     string `gorm:"size:8;not null;default:'remote'" json:"distribution"`
-	Enabled          bool   `gorm:"not null" json:"enabled"`
-	PathTemplate     string `gorm:"size:255;not null" json:"path_template"`
-	ConflictPolicy   string `gorm:"size:16;not null;default:'rename'" json:"conflict_policy"`
-	ReuseReleasedSeq bool   `gorm:"not null;default:false" json:"reuse_released_seq"`
+	ID           int64  `gorm:"primaryKey;autoIncrement" json:"id"`
+	Name         string `gorm:"size:64;not null;uniqueIndex" json:"name"`
+	Type         string `gorm:"size:32;not null" json:"type"`
+	Distribution string `gorm:"size:8;not null;default:'remote'" json:"distribution"`
+	Enabled      bool   `gorm:"not null" json:"enabled"`
+	PathTemplate string `gorm:"size:255;not null" json:"path_template"`
+	// DistributionTemplate 是本地分发的路径模板; 远程分发时为空.
+	DistributionTemplate string `gorm:"size:255;not null;default:''" json:"distribution_template"`
+	ConflictPolicy       string `gorm:"size:16;not null;default:'rename'" json:"conflict_policy"`
+	ReuseReleasedSeq     bool   `gorm:"not null;default:false" json:"reuse_released_seq"`
 	// MaxFileSizeBytes 是策略级单对象上限 (字节); 0 表示沿用驱动上限, 永不高于驱动声明值.
 	MaxFileSizeBytes int64 `gorm:"not null;default:0" json:"max_file_size_bytes"`
 	// ConcurrencyLimit 是同一存储策略同时执行外部写入的最大上传数.
@@ -165,6 +167,7 @@ type Image struct {
 	UserID           int64     `gorm:"not null;index:idx_images_user_kind_created,priority:1;index:idx_images_user_sha256,priority:1" json:"user_id"`
 	PolicyID         int64     `gorm:"not null;index:idx_images_policy_object,priority:1" json:"policy_id"`
 	RelPath          string    `gorm:"size:512;not null;index:idx_images_rel_path" json:"rel_path"`
+	DistPath         string    `gorm:"size:512;not null;default:'';index:idx_images_dist_path" json:"dist_path"`
 	ObjectKey        string    `gorm:"size:512;not null;index:idx_images_policy_object,priority:2" json:"object_key"`
 	MD5              string    `gorm:"size:32;not null" json:"md5"`
 	SHA1             string    `gorm:"size:40;not null" json:"sha1"`

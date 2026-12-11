@@ -152,6 +152,8 @@ export interface UploadResult {
   id: number;
   policy_id: number;
   rel_path: string;
+  /** 本地分发的对外路径; 远程分发为空 */
+  dist_path: string;
   object_key: string;
   url: string;
   urls: UploadUrlAlias[];
@@ -193,6 +195,8 @@ export interface ImageRecord {
   /** 策略驱动的能力位 (如 delete / overwrite / stat) */
   policy_capabilities: string[];
   rel_path: string;
+  /** 本地分发的对外路径; 远程分发为空 */
+  dist_path: string;
   object_key: string;
   url: string;
   /** 驱动声明远端缩略图能力时提供的预览直链, 缺失时使用原图 */
@@ -400,6 +404,8 @@ export interface AdminPolicy {
   distribution: DistributionMode;
   enabled: boolean;
   path_template: string;
+  /** 本地分发路径模板; 远程分发为空 */
+  distribution_template: string;
   conflict_policy: ConflictPolicy;
   /** 是否复用已删除图片释放的 {seq}; 默认 false */
   reuse_released_seq: boolean;
@@ -456,6 +462,8 @@ export interface AdminPolicyWriteRequest {
   distribution: DistributionMode;
   enabled: boolean;
   path_template: string;
+  /** 仅本地分发: 分发路径模板 */
+  distribution_template?: string;
   conflict_policy: ConflictPolicy;
   reuse_released_seq?: boolean;
   /** 策略级单对象上限 (字节); 0 表示沿用驱动上限, 不能超过驱动声明与系统基线 */
@@ -580,16 +588,20 @@ export interface PolicyScanResult {
 
 export interface PolicyPreviewRequest {
   path_template: string;
+  distribution_template?: string;
   md5?: string;
   sha256?: string;
   sha512?: string;
   ext?: string;
+  policy_id?: number;
 }
 
 export interface PolicyPreviewResult {
   rel_path: string;
+  dist_path: string;
   object_key: string;
   conflict_rel_path: string;
+  conflict_dist_path: string;
   urls: { alias: string; url: string }[];
 }
 
