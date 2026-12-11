@@ -2,6 +2,7 @@
 
 ## 移除
 
+- 移除图片分发路径自定义: 本地分发固定使用 `/i/*`, 删除站点设置 `distribution_path`; 迁移版本 25 将旧前缀生成的本地默认分发域名改为 `/i` 并清理该设置.
 - 移除 Lsky Pro v1 兼容层: 删除 `internal/lsky` 包与 `/lsky/api/v1/*` 路由, 移除 `PICSKY_LSKY_COMPAT_ENABLED` / `PICSKY_LSKY_COMPAT_PREFIX` 配置项, 前端开发代理及相关文档; 原生 API 不受影响.
 - 删除 `docs/` 开发前设计草图目录.
 - 移除存储策略编辑页冲突策略标签顶部的驱动能力徽标.

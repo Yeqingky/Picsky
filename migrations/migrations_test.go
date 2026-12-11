@@ -1,6 +1,7 @@
 package migrations
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -378,6 +379,89 @@ func TestLocalDistributionPathMigration(t *testing.T) {
 	}
 	if migratedImage.DistPath != image.RelPath {
 		t.Errorf("旧图片分发路径 = %q, 期望 %q", migratedImage.DistPath, image.RelPath)
+	}
+}
+
+func TestFixedDistributionPathMigration(t *testing.T) {
+	database := newEmailNormalizationTestDB(t, "fixed-distribution-path-migration")
+	if err := database.AutoMigrate(&SchemaMigration{}, &model.StoragePolicy{}, &model.PolicyURL{}, &model.Setting{}); err != nil {
+		t.Fatalf("准备旧版表结构失败: %v", err)
+	}
+	now := time.Now().UTC()
+	settings := []model.Setting{
+		{Key: "site_url", Value: "https://picsky.example.com", UpdatedAt: now},
+		{Key: "distribution_path", Value: "/img", UpdatedAt: now},
+	}
+	if err := database.Create(&settings).Error; err != nil {
+		t.Fatalf("写入旧设置失败: %v", err)
+	}
+	localPolicy := model.StoragePolicy{
+		Name:           "旧本地策略",
+		Type:           "webdav",
+		Distribution:   model.DistributionLocal,
+		Enabled:        true,
+		PathTemplate:   "{md5}.{ext}",
+		ConflictPolicy: model.ConflictRename,
+		Config:         "{}",
+		CreatedAt:      now,
+		UpdatedAt:      now,
+	}
+	if err := database.Create(&localPolicy).Error; err != nil {
+		t.Fatalf("写入旧本地策略失败: %v", err)
+	}
+	remotePolicy := model.StoragePolicy{
+		Name:           "远程策略",
+		Type:           "webdav",
+		Distribution:   model.DistributionRemote,
+		Enabled:        true,
+		PathTemplate:   "{md5}.{ext}",
+		ConflictPolicy: model.ConflictRename,
+		Config:         "{}",
+		CreatedAt:      now,
+		UpdatedAt:      now,
+	}
+	if err := database.Create(&remotePolicy).Error; err != nil {
+		t.Fatalf("写入远程策略失败: %v", err)
+	}
+	urls := []model.PolicyURL{
+		{PolicyID: localPolicy.ID, Alias: "默认", URL: "https://picsky.example.com/img", IsDefault: true, CreatedAt: now},
+		{PolicyID: localPolicy.ID, Alias: "自定义", URL: "https://cdn.example.com/img", CreatedAt: now},
+		{PolicyID: remotePolicy.ID, Alias: "远程", URL: "https://picsky.example.com/img", CreatedAt: now},
+	}
+	if err := database.Create(&urls).Error; err != nil {
+		t.Fatalf("写入旧分发域名失败: %v", err)
+	}
+	if err := database.Create(&SchemaMigration{Version: 24, AppliedAt: now}).Error; err != nil {
+		t.Fatalf("写入迁移版本失败: %v", err)
+	}
+
+	if err := Run(database); err != nil {
+		t.Fatalf("升级迁移失败: %v", err)
+	}
+
+	var setting model.Setting
+	if err := database.Where("key = ?", "distribution_path").First(&setting).Error; !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("旧分发路径设置应被清理, 实际 %v", err)
+	}
+	var localURLs []model.PolicyURL
+	if err := database.Where("policy_id = ?", localPolicy.ID).Order("id ASC").Find(&localURLs).Error; err != nil {
+		t.Fatalf("读取本地分发域名失败: %v", err)
+	}
+	if len(localURLs) != 2 {
+		t.Fatalf("本地分发域名数量 = %d", len(localURLs))
+	}
+	if localURLs[0].URL != "https://picsky.example.com/i" {
+		t.Errorf("本地默认域名 = %q, 期望固定 /i", localURLs[0].URL)
+	}
+	if localURLs[1].URL != "https://cdn.example.com/img" {
+		t.Errorf("自定义域名不应被修改: %q", localURLs[1].URL)
+	}
+	var remoteURL model.PolicyURL
+	if err := database.Where("policy_id = ?", remotePolicy.ID).First(&remoteURL).Error; err != nil {
+		t.Fatalf("读取远程分发域名失败: %v", err)
+	}
+	if remoteURL.URL != "https://picsky.example.com/img" {
+		t.Errorf("远程策略域名不应被修改: %q", remoteURL.URL)
 	}
 }
 

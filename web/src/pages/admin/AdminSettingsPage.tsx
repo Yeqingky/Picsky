@@ -51,7 +51,6 @@ const DEFAULT_CLIENT_IP_SOURCE = 'REMOTE_ADDR';
 const SETTING_KEYS = [
   'site_name',
   'site_url',
-  'distribution_path',
   'client_ip_source',
   'timezone',
   'register_enabled',
@@ -84,7 +83,6 @@ type SettingKey = (typeof SETTING_KEYS)[number];
 const DEFAULTS: Record<SettingKey, string> = {
   site_name: 'Picsky',
   site_url: '',
-  distribution_path: '/i',
   client_ip_source: DEFAULT_CLIENT_IP_SOURCE,
   timezone: 'Asia/Shanghai',
   register_enabled: 'true',
@@ -232,21 +230,6 @@ function validateSettings(values: Draft, t: TFunction): Errors {
   const siteUrl = values.site_url.trim();
   if (siteUrl.length > 0 && !/^https?:\/\//i.test(siteUrl)) {
     errors.site_url = t('common.form.invalidUrl');
-  }
-
-  const distributionPath = values.distribution_path.trim();
-  if (distributionPath.length > 0) {
-    const lower = distributionPath.toLowerCase();
-    if (
-      !/^\/[A-Za-z0-9._~/-]+$/.test(distributionPath) ||
-      distributionPath === '/' ||
-      distributionPath.includes('//') ||
-      lower === '/api' ||
-      lower.startsWith('/api/') ||
-      /(^|\/)\.\.?(\/|$)/.test(distributionPath)
-    ) {
-      errors.distribution_path = t('adminSystem.settings.validation.distributionPath');
-    }
   }
 
   if (values.default_group_id.trim().length > 0 && !isInteger(values.default_group_id)) {
@@ -707,22 +690,6 @@ export default function AdminSettingsPage() {
               placeholder="https://picsky.example.com"
               aria-invalid={Boolean(errors.site_url)}
               onChange={(event) => setField('site_url', event.target.value)}
-            />
-          </Field>
-          <Field
-            id="setting-distribution-path"
-            label={t('adminSystem.settings.field.distributionPath')}
-            className={SETTING_FIELD_WIDTH.medium}
-            hint={t('adminSystem.settings.field.distributionPathHint')}
-            error={errors.distribution_path}
-          >
-            <Input
-              id="setting-distribution-path"
-              value={draft.distribution_path}
-              placeholder="/i"
-              className="font-mono"
-              aria-invalid={Boolean(errors.distribution_path)}
-              onChange={(event) => setField('distribution_path', event.target.value)}
             />
           </Field>
           <Field

@@ -29,6 +29,8 @@ type Capability uint16
 const (
 	DistributionLocal  = "local"
 	DistributionRemote = "remote"
+	// LocalDistributionPath 是本地分发固定的公开路由前缀.
+	LocalDistributionPath = "/i"
 )
 
 // 能力集合, 与 docs/storage-policy.md 第 3.1 节一致.

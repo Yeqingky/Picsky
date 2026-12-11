@@ -353,12 +353,10 @@ function distributionModesFor(
   return [...(NEW_TYPE_TRAITS[type]?.distributionModes ?? ['remote'])];
 }
 
-function defaultLocalDistributionURL(siteURL: string, distributionPath: string): string {
+function defaultLocalDistributionURL(siteURL: string): string {
   const site = siteURL.trim().replace(/\/+$/, '');
   if (site === '') return '';
-  const rawPath = distributionPath.trim() === '' ? '/i' : distributionPath.trim();
-  const prefix = (rawPath.startsWith('/') ? rawPath : `/${rawPath}`).replace(/\/+$/, '');
-  return `${site}${prefix}`;
+  return `${site}/i`;
 }
 
 /** 分发模式变化时补齐或清理本地默认域名; 已填写的自定义域名保持不变. */
@@ -728,11 +726,7 @@ export default function AdminPolicyEditPage() {
   );
 
   const localDefaultURLValue = useCallback(
-    () =>
-      defaultLocalDistributionURL(
-        String(settingsQuery.data?.site_url ?? ''),
-        String(settingsQuery.data?.distribution_path ?? '/i'),
-      ),
+    () => defaultLocalDistributionURL(String(settingsQuery.data?.site_url ?? '')),
     [settingsQuery.data],
   );
 

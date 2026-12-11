@@ -600,41 +600,6 @@ func ObjectPathFromURL(raw string) (string, error) {
 	return objectKey, nil
 }
 
-// NormalizeDistributionPath 规范化本地分发路径: 以 / 开头, 去掉尾部斜杠, 不允许与 API 前缀冲突.
-func NormalizeDistributionPath(raw string) (string, error) {
-	value := strings.TrimSpace(raw)
-	if value == "" {
-		value = "/i"
-	}
-	if !strings.HasPrefix(value, "/") {
-		value = "/" + value
-	}
-	value = strings.TrimRight(value, "/")
-	if value == "" {
-		return "", errors.New("分发路径不能为根路径")
-	}
-	relative := strings.TrimPrefix(value, "/")
-	if err := ValidatePrefix(relative); err != nil {
-		return "", fmt.Errorf("分发路径非法: %w", err)
-	}
-	for i := range len(value) {
-		char := value[i]
-		switch {
-		case char >= 'a' && char <= 'z':
-		case char >= 'A' && char <= 'Z':
-		case char >= '0' && char <= '9':
-		case char == '/', char == '-', char == '_', char == '.', char == '~':
-		default:
-			return "", errors.New("分发路径只能包含字母, 数字, 斜杠与 -_.~")
-		}
-	}
-	lower := strings.ToLower(relative)
-	if lower == "api" || strings.HasPrefix(lower, "api/") {
-		return "", errors.New("分发路径不能与 API 路径冲突")
-	}
-	return value, nil
-}
-
 // NormalizeURLBase 规范化分发域名: 必须是 http(s) 且去掉尾部斜杠.
 func NormalizeURLBase(raw string) (string, error) {
 	value := strings.TrimSpace(raw)

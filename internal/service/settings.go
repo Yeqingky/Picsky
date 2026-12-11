@@ -63,31 +63,18 @@ func (s *Settings) String(key string) string {
 	return s.values[key]
 }
 
-// DistributionPath 返回规范化后的本地分发路径.
-func (s *Settings) DistributionPath() string {
-	normalized, err := storage.NormalizeDistributionPath(s.String("distribution_path"))
-	if err != nil {
-		return "/i"
-	}
-	return normalized
-}
-
-// LocalDistributionURL 返回站点地址与分发路径拼接的默认本地分发域名.
+// LocalDistributionURL 返回站点地址与固定分发路径拼接的默认本地分发域名.
 // 站点地址未配置时返回空串.
 func (s *Settings) LocalDistributionURL() string {
-	return localDistributionURL(s.String("site_url"), s.DistributionPath())
+	return localDistributionURL(s.String("site_url"))
 }
 
-func localDistributionURL(siteURL, distributionPath string) string {
+func localDistributionURL(siteURL string) string {
 	site, err := storage.NormalizeURLBase(siteURL)
 	if err != nil {
 		return ""
 	}
-	path, err := storage.NormalizeDistributionPath(distributionPath)
-	if err != nil {
-		return ""
-	}
-	return site + path
+	return site + storage.LocalDistributionPath
 }
 
 // Bool 返回布尔设置值.
@@ -241,14 +228,6 @@ func (s *Settings) Update(values map[string]string) error {
 		if _, known := migrations.DefaultSettings[key]; !known {
 			return apperr.ErrInvalidRequest.WithMessage("未知设置项: " + key)
 		}
-		if key == "distribution_path" {
-			normalized, err := storage.NormalizeDistributionPath(value)
-			if err != nil {
-				return apperr.ErrInvalidRequest.WithMessage(err.Error())
-			}
-			prepared[key] = normalized
-			continue
-		}
 		if key == clientip.SettingKey {
 			source := clientip.NormalizeSource(value)
 			if !clientip.ValidSource(source) {
@@ -313,11 +292,7 @@ func (s *Settings) Update(values map[string]string) error {
 	if value, ok := values["site_url"]; ok {
 		newSiteURL = strings.TrimSpace(value)
 	}
-	newDistributionPath := s.DistributionPath()
-	if value, ok := prepared["distribution_path"]; ok {
-		newDistributionPath = value
-	}
-	newDefaultURL := localDistributionURL(newSiteURL, newDistributionPath)
+	newDefaultURL := localDistributionURL(newSiteURL)
 
 	now := nowUTC()
 	rows := make([]model.Setting, 0, len(prepared))
@@ -338,7 +313,7 @@ func (s *Settings) Update(values map[string]string) error {
 	return s.Reload()
 }
 
-// updateLocalDistributionURLs 在站点地址或分发路径变化后同步本地策略的默认分发域名.
+// updateLocalDistributionURLs 在站点地址变化后同步本地策略的默认分发域名.
 // 只更新值等于旧默认域名的行, 用户自行填写的自定义域名保持不变.
 func updateLocalDistributionURLs(tx *gorm.DB, oldURL, newURL string) error {
 	if oldURL == "" || newURL == "" || oldURL == newURL {

@@ -15,7 +15,7 @@ import (
 )
 
 // schemaVersion 是当前迁移版本, 每次结构变更递增并追加一个迁移函数.
-const schemaVersion = 24
+const schemaVersion = 25
 
 // SchemaMigration 记录已应用的迁移版本.
 type SchemaMigration struct {
@@ -299,6 +299,62 @@ var steps = map[int]func(*gorm.DB) error{
 			Where("dist_path = ? OR dist_path IS NULL", "").
 			Update("dist_path", gorm.Expr("rel_path")).Error
 	},
+	25: func(db *gorm.DB) error {
+		// 图片分发路径固定为 /i: 清理旧设置项, 并把由旧前缀生成的本地默认域名改回 /i.
+		oldPath := "/i"
+		oldDefaultURL := ""
+		if db.Migrator().HasTable(&model.Setting{}) {
+			var pathSetting model.Setting
+			if err := db.Where("key = ?", "distribution_path").First(&pathSetting).Error; err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+				return fmt.Errorf("读取旧分发路径设置失败: %w", err)
+			} else if err == nil {
+				oldPath = normalizeLegacyDistributionPath(pathSetting.Value)
+			}
+			var siteSetting model.Setting
+			if err := db.Where("key = ?", "site_url").First(&siteSetting).Error; err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+				return fmt.Errorf("读取站点地址设置失败: %w", err)
+			} else if err == nil {
+				site := strings.TrimRight(strings.TrimSpace(siteSetting.Value), "/")
+				if site != "" {
+					oldDefaultURL = site + oldPath
+				}
+			}
+		}
+		if oldDefaultURL != "" && oldPath != "/i" &&
+			db.Migrator().HasTable(&model.StoragePolicy{}) && db.Migrator().HasTable(&model.PolicyURL{}) {
+			localPolicies := db.Model(&model.StoragePolicy{}).
+				Select("id").
+				Where("distribution = ?", model.DistributionLocal)
+			newDefaultURL := strings.TrimSuffix(oldDefaultURL, oldPath) + "/i"
+			if err := db.Model(&model.PolicyURL{}).
+				Where("url = ? AND policy_id IN (?)", oldDefaultURL, localPolicies).
+				Update("url", newDefaultURL).Error; err != nil {
+				return fmt.Errorf("更新本地默认分发域名失败: %w", err)
+			}
+		}
+		if db.Migrator().HasTable(&model.Setting{}) {
+			if err := db.Where("key = ?", "distribution_path").Delete(&model.Setting{}).Error; err != nil {
+				return fmt.Errorf("清理旧分发路径设置失败: %w", err)
+			}
+		}
+		return nil
+	},
+}
+
+// normalizeLegacyDistributionPath 兼容旧设置值: 空值或空路径按 /i 处理.
+func normalizeLegacyDistributionPath(raw string) string {
+	value := strings.TrimSpace(raw)
+	if value == "" {
+		return "/i"
+	}
+	if !strings.HasPrefix(value, "/") {
+		value = "/" + value
+	}
+	value = strings.TrimRight(value, "/")
+	if value == "" {
+		return "/i"
+	}
+	return value
 }
 
 func normalizeUserEmails(db *gorm.DB) error {

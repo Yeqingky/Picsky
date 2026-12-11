@@ -17,7 +17,7 @@ import (
 
 // serveDistribution 处理本地分发路径; 返回 true 表示请求已由该处理器接管.
 func (s *Server) serveDistribution(c *gin.Context) bool {
-	prefix := s.svc.Settings.DistributionPath()
+	prefix := storage.LocalDistributionPath
 	requestPath := c.Request.URL.Path
 	if requestPath != prefix && !strings.HasPrefix(requestPath, prefix+"/") {
 		return false

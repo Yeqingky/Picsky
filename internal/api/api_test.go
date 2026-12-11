@@ -1225,8 +1225,7 @@ func TestLocalDistributionRouteAndCustomDomains(t *testing.T) {
 	s := newServer(t)
 	_, cookie := s.registerAndLogin("localadmin", "localadmin@example.com", "password123")
 	if err := s.svc.Settings.Update(map[string]string{
-		"site_url":          "https://picsky.example.com",
-		"distribution_path": "/i",
+		"site_url": "https://picsky.example.com",
 	}); err != nil {
 		t.Fatalf("配置站点地址失败: %v", err)
 	}
@@ -1315,19 +1314,15 @@ func TestLocalDistributionRouteAndCustomDomains(t *testing.T) {
 		t.Errorf("HEAD 响应不应返回正文: status=%d body=%d", head.Status, len(head.Body))
 	}
 
-	if err := s.svc.Settings.Update(map[string]string{"distribution_path": "/img"}); err != nil {
-		t.Fatalf("更新分发路径失败: %v", err)
-	}
-	servedAtNewPath := s.raw(http.MethodGet, "/img/"+distPath, nil, nil, nil)
-	if servedAtNewPath.Status != http.StatusOK || !bytes.Equal(servedAtNewPath.Body, content) {
-		t.Errorf("自定义分发路径未生效: %d", servedAtNewPath.Status)
+	if err := s.svc.Settings.Update(map[string]string{"distribution_path": "/img"}); err == nil {
+		t.Fatal("自定义图片分发路径应被移除")
 	}
 	detail := s.json(http.MethodGet, fmt.Sprintf("/api/internal/images/%d", record.ID), nil, []*http.Cookie{cookie})
 	if detail.Status != http.StatusOK {
 		t.Fatalf("读取图片详情失败: %d %s", detail.Status, string(detail.Body))
 	}
-	if url := s.decode(detail)["url"]; url != "https://picsky.example.com/img/"+distPath {
-		t.Errorf("修改分发路径后图片 url = %v", url)
+	if url := s.decode(detail)["url"]; url != "https://picsky.example.com/i/"+distPath {
+		t.Errorf("图片 url = %v, 期望固定 /i 路径", url)
 	}
 }
 

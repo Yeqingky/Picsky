@@ -2899,8 +2899,7 @@ func (f *fixture) createLocalPolicy(name string) *model.StoragePolicy {
 func TestLocalPolicyDistributionAndSharedDedup(t *testing.T) {
 	f := newFixture(t)
 	if err := f.svc.Settings.Update(map[string]string{
-		"site_url":          "https://picsky.example.com",
-		"distribution_path": "/i",
+		"site_url": "https://picsky.example.com",
 	}); err != nil {
 		t.Fatalf("配置站点地址失败: %v", err)
 	}
@@ -2952,8 +2951,7 @@ func TestLocalPolicyDistributionAndSharedDedup(t *testing.T) {
 func TestLocalDistributionTemplate(t *testing.T) {
 	f := newFixture(t)
 	if err := f.svc.Settings.Update(map[string]string{
-		"site_url":          "https://picsky.example.com",
-		"distribution_path": "/i",
+		"site_url": "https://picsky.example.com",
 	}); err != nil {
 		t.Fatalf("配置站点地址失败: %v", err)
 	}
@@ -3009,24 +3007,22 @@ func TestLocalDistributionTemplate(t *testing.T) {
 func TestLocalPolicyDistributionImmutableAndDefaultURLSync(t *testing.T) {
 	f := newFixture(t)
 	if err := f.svc.Settings.Update(map[string]string{
-		"site_url":          "https://picsky.example.com",
-		"distribution_path": "/i",
+		"site_url": "https://picsky.example.com",
 	}); err != nil {
 		t.Fatalf("配置站点地址失败: %v", err)
 	}
 	policy := f.createLocalPolicy("本地同步")
 
 	if err := f.svc.Settings.Update(map[string]string{
-		"site_url":          "https://new.example.com",
-		"distribution_path": "/img",
+		"site_url": "https://new.example.com",
 	}); err != nil {
-		t.Fatalf("更新站点地址与分发路径失败: %v", err)
+		t.Fatalf("更新站点地址失败: %v", err)
 	}
 	urls, err := f.svc.Policies.URLs(policy.ID)
 	if err != nil {
 		t.Fatalf("读取分发域名失败: %v", err)
 	}
-	if len(urls) != 1 || urls[0].URL != "https://new.example.com/img" {
+	if len(urls) != 1 || urls[0].URL != "https://new.example.com/i" {
 		t.Fatalf("默认分发域名未随站点地址同步: %+v", urls)
 	}
 
@@ -3063,8 +3059,7 @@ func TestLocalPolicyDistributionImmutableAndDefaultURLSync(t *testing.T) {
 func TestLocalPolicySharedMagicPathCollision(t *testing.T) {
 	f := newFixture(t)
 	if err := f.svc.Settings.Update(map[string]string{
-		"site_url":          "https://picsky.example.com",
-		"distribution_path": "/i",
+		"site_url": "https://picsky.example.com",
 	}); err != nil {
 		t.Fatalf("配置站点地址失败: %v", err)
 	}
