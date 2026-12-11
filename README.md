@@ -64,6 +64,7 @@ cd web && npm run dev                # 前端 dev server, 代理 /api 到后端
 ## TODO
 
 - [ ] S3 兼容存储策略
+- [ ] FTP 支持本地分发
 
 ## 主要能力
 
