@@ -1,7 +1,6 @@
 /** 管理后台: 概览 / 用户 / 用户组 */
 export const admin = {
   overview: {
-    description: '站点图片, 存储与用户概览',
     card: {
       imageCount: '图片总数',
       usedBytes: '占用空间',
@@ -20,7 +19,6 @@ export const admin = {
   },
 
   users: {
-    description: '创建与维护账号, 分配用户组, 配额与默认策略',
     searchPlaceholder: '搜索用户名或邮箱',
     createTitle: '新建用户',
     createNeedsGroups: '需要 manage_groups 权限才能拉取用户组列表',
@@ -89,7 +87,6 @@ export const admin = {
   },
 
   groups: {
-    description: '用户组承载权限位, 策略白名单, 配额与上传限额',
     createTitle: '新建用户组',
     editTitle: '编辑用户组',
     policiesTitle: '策略白名单',

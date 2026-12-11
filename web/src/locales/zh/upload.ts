@@ -1,8 +1,6 @@
 /** 上传页文案 */
 export const upload = {
   title: '上传图片',
-  description:
-    '拖拽到页面任意位置, 或按 Ctrl+V 粘贴, 也可以点击选择文件; 图片写入外部存储后由分发域名提供直链.',
   noPermission: {
     title: '当前账号没有上传权限',
     description: '请联系管理员为你所在的用户组开启 upload 权限位后再试.',

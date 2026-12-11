@@ -383,11 +383,12 @@ func (u *Upload) Upload(ctx context.Context, req UploadRequest) (*UploadResult, 
 			}
 			objectExists := conflictRecord != nil
 			if conflictRecord == nil && caps.Has(storage.CapStat) {
-				if _, statErr := adapter.Stat(ctx, objectKey); statErr == nil {
-					objectExists = true
-				} else if !errors.Is(statErr, storage.ErrNotFound) {
-					u.log.Warn("冲突检查时查询外部对象失败", "object_key", objectKey, "error", statErr)
+				exists, statErr := u.statObject(ctx, adapter, objectKey)
+				if statErr != nil {
+					u.log.Error("冲突检查时查询外部对象失败", "policy_id", policy.ID, "object_key", objectKey, "error", statErr)
+					return pathCandidate{}, apperr.ErrBackend.WithMessage("查询存储对象状态失败")
 				}
+				objectExists = exists
 			}
 			if !objectExists {
 				return pathCandidate{relPath: relPath, objectKey: objectKey}, nil
@@ -470,11 +471,13 @@ func (u *Upload) Upload(ctx context.Context, req UploadRequest) (*UploadResult, 
 		}
 		objectExists := conflictRecord != nil
 		if conflictRecord == nil && caps.Has(storage.CapStat) {
-			if _, statErr := adapter.Stat(ctx, candidate.objectKey); statErr == nil {
-				objectExists = true
-			} else if !errors.Is(statErr, storage.ErrNotFound) {
-				u.log.Warn("冲突复核时查询外部对象失败", "object_key", candidate.objectKey, "error", statErr)
+			exists, statErr := u.statObject(ctx, adapter, candidate.objectKey)
+			if statErr != nil {
+				unlockKey()
+				u.log.Error("冲突复核时查询外部对象失败", "policy_id", policy.ID, "object_key", candidate.objectKey, "error", statErr)
+				return nil, apperr.ErrBackend.WithMessage("查询存储对象状态失败")
 			}
+			objectExists = exists
 		}
 		if objectExists {
 			unlockKey()
@@ -876,6 +879,39 @@ func (u *Upload) contentRecordForUser(policy *model.StoragePolicy, sha256 string
 		return nil, apperr.ErrInternal.WithMessage(err.Error())
 	}
 	return &record, nil
+}
+
+// statMaxAttempts 是外部对象状态查询的超时重试上限 (含首次查询).
+const statMaxAttempts = 3
+
+// statObject 查询外部对象是否存在: 仅超时错误重试, 最多 statMaxAttempts 次.
+// 对象不存在返回 false, nil; 其他错误立即返回, 由调用方记录日志并转换为通用错误.
+func (u *Upload) statObject(ctx context.Context, adapter storage.Adapter, key string) (bool, error) {
+	var lastErr error
+	for attempt := 1; attempt <= statMaxAttempts; attempt++ {
+		if _, err := adapter.Stat(ctx, key); err == nil {
+			return true, nil
+		} else if errors.Is(err, storage.ErrNotFound) {
+			return false, nil
+		} else if !isTimeoutError(err) {
+			return false, err
+		} else {
+			lastErr = err
+		}
+		if attempt < statMaxAttempts {
+			u.log.Warn("查询外部对象超时, 重试", "object_key", key, "attempt", attempt, "error", lastErr)
+		}
+	}
+	return false, lastErr
+}
+
+// isTimeoutError 判断适配器错误是否由超时引起; 只对超时错误重试.
+func isTimeoutError(err error) bool {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var timeoutErr interface{ Timeout() bool }
+	return errors.As(err, &timeoutErr) && timeoutErr.Timeout()
 }
 
 // contentRecordTx 在事务内按内容哈希查询同一策略下当前用户的记录.

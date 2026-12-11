@@ -26,7 +26,6 @@ import type {
 import { useConfirm } from '../../components/ConfirmDialog';
 import { DataTable } from '../../components/DataTable';
 import type { DataTableColumn } from '../../components/DataTable';
-import { PageHeader } from '../../components/PageHeader';
 import { EmptyState, ErrorState } from '../../components/States';
 import { SizeInput } from '../../components/SizeInput';
 import { Badge } from '../../components/ui/badge';
@@ -518,45 +517,33 @@ export default function AdminUsersPage() {
     );
   };
 
-  const header = (
-    <PageHeader
-      title={t('nav.adminUsers')}
-      description={t('admin.users.description')}
-      actions={
-        // 新建用户需要选择用户组 (GET /admin/groups 需 manage_groups 权限)
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <span className="inline-flex">
-              <Button disabled={!canManageGroups} onClick={() => setDialog({ kind: 'create' })}>
-                <Plus className="size-4" />
-                {t('admin.users.createTitle')}
-              </Button>
-            </span>
-          </TooltipTrigger>
-          {!canManageGroups && (
-            <TooltipContent>{t('admin.users.createNeedsGroups')}</TooltipContent>
-          )}
-        </Tooltip>
-      }
-    />
+  const createButton = (
+    // 新建用户需要选择用户组 (GET /admin/groups 需 manage_groups 权限)
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="inline-flex">
+          <Button disabled={!canManageGroups} onClick={() => setDialog({ kind: 'create' })}>
+            <Plus className="size-4" />
+            {t('admin.users.createTitle')}
+          </Button>
+        </span>
+      </TooltipTrigger>
+      {!canManageGroups && <TooltipContent>{t('admin.users.createNeedsGroups')}</TooltipContent>}
+    </Tooltip>
   );
 
   if (usersQuery.isError) {
     return (
-      <>
-        {header}
-        <ErrorState
-          message={usersQuery.error instanceof Error ? usersQuery.error.message : undefined}
-          onRetry={() => void usersQuery.refetch()}
-        />
-      </>
+      <ErrorState
+        message={usersQuery.error instanceof Error ? usersQuery.error.message : undefined}
+        onRetry={() => void usersQuery.refetch()}
+      />
     );
   }
 
   return (
     <>
-      {header}
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="flex w-full flex-col gap-1.5 sm:max-w-[320px]">
           <Label htmlFor="admin-users-keyword">{t('common.table.keyword')}</Label>
           <div className="relative">
@@ -570,6 +557,7 @@ export default function AdminUsersPage() {
             />
           </div>
         </div>
+        <div className="flex shrink-0 justify-end">{createButton}</div>
       </div>
 
       <DataTable

@@ -1683,6 +1683,29 @@ func TestCapabilitiesAndDriverRegistry(t *testing.T) {
 	}
 }
 
+func TestScanRejectsLocalDistribution(t *testing.T) {
+	f := newFixture(t)
+	policy, err := f.svc.Policies.Create(service.PolicyInput{
+		Name:           "本地分发扫描",
+		Type:           "webdav",
+		Distribution:   model.DistributionLocal,
+		Enabled:        new(true),
+		PathTemplate:   "{md5}.{ext}",
+		ConflictPolicy: model.ConflictRename,
+		Config:         map[string]string{"endpoint": f.davEndpoint()},
+		URLs: []service.URLInput{
+			{Alias: "本地", URL: "https://cdn.example.com/i/", IsDefault: true},
+		},
+	}, f.admin, "127.0.0.1", "test-agent")
+	if err != nil {
+		t.Fatalf("创建本地策略失败: %v", err)
+	}
+	if _, err := f.svc.Policies.EnqueueScan(context.Background(), policy.ID, f.admin.User.ID, nil, false); err == nil ||
+		!strings.Contains(err.Error(), "本地分发策略不支持扫描补录") {
+		t.Fatalf("本地分发扫描错误 = %v, 期望拒绝", err)
+	}
+}
+
 func TestScanPreflightRejectsBadWebDAVCredentials(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
@@ -2519,6 +2542,61 @@ func TestPreflightCapsUserUploadConcurrency(t *testing.T) {
 	defer permit.Release()
 	for _, item := range permits[1:] {
 		item.Release()
+	}
+}
+
+func TestUploadRejectsStatFailureWithoutPut(t *testing.T) {
+	f := newFixture(t)
+
+	var (
+		mu   sync.Mutex
+		puts int
+	)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		switch req.Method {
+		case http.MethodHead:
+			w.WriteHeader(http.StatusForbidden)
+		case http.MethodPut:
+			mu.Lock()
+			puts++
+			mu.Unlock()
+			w.WriteHeader(http.StatusCreated)
+		default:
+			w.WriteHeader(http.StatusMethodNotAllowed)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	policy, err := f.svc.Policies.Create(service.PolicyInput{
+		Name:           "状态查询失败",
+		Type:           "webdav",
+		Enabled:        new(true),
+		PathTemplate:   "{md5}.{ext}",
+		ConflictPolicy: model.ConflictRename,
+		Config:         map[string]string{"endpoint": server.URL},
+		URLs: []service.URLInput{
+			{Alias: "cdn", URL: "https://cdn.example.com/image/", IsDefault: true},
+		},
+	}, f.admin, "127.0.0.1", "test-agent")
+	if err != nil {
+		t.Fatalf("创建策略失败: %v", err)
+	}
+	if _, err := f.upload(f.admin, &policy.ID, "stat.png", pngBytes(t, 801, 8, 8)); err == nil {
+		t.Fatal("状态查询失败时上传不应成功")
+	} else {
+		var apiErr *apperr.Error
+		if !errors.As(err, &apiErr) || apiErr.Code != apperr.ErrBackend.Code {
+			t.Fatalf("上传错误 = %v, 期望后端错误", err)
+		}
+		if strings.Contains(err.Error(), "403") {
+			t.Fatalf("用户错误泄露了后端状态: %v", err)
+		}
+	}
+	mu.Lock()
+	putCount := puts
+	mu.Unlock()
+	if putCount != 0 {
+		t.Fatalf("状态查询失败后仍执行了 %d 次 PUT", putCount)
 	}
 }
 

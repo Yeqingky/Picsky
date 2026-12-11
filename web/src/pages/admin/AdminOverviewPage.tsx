@@ -46,9 +46,7 @@ export default function AdminOverviewPage() {
     queryFn: () => adminStatsApi.get(),
   });
 
-  const header = (
-    <PageHeader title={t('nav.adminOverview')} description={t('admin.overview.description')} />
-  );
+  const header = <PageHeader title={t('nav.adminOverview')} />;
 
   if (statsQuery.isPending) {
     return (

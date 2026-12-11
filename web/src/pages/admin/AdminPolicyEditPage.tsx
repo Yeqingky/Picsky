@@ -627,7 +627,10 @@ export default function AdminPolicyEditPage() {
   const urlBackendHint = formURLFromBackend
     ? t(`adminPolicies.edit.field.urlBackendHint.${form?.type ?? ''}`, { defaultValue: '' })
     : '';
-  const availableTabs = isEdit ? POLICY_TABS : POLICY_TABS.filter((item) => item.id !== 'scan');
+  const localDistribution = form?.distribution === 'local';
+  const availableTabs = (
+    isEdit ? POLICY_TABS : POLICY_TABS.filter((item) => item.id !== 'scan')
+  ).filter((item) => !(localDistribution && item.id === 'scan'));
   const hiddenTabs = formURLFromBackend
     ? (TYPE_HIDDEN_TABS[form?.type ?? ''] ?? URL_BACKEND_HIDDEN_TABS)
     : [];
@@ -1701,6 +1704,7 @@ export default function AdminPolicyEditPage() {
       <div>
         <PageHeader
           title={isNew ? t('adminPolicies.edit.titleNew') : t('adminPolicies.list.title')}
+          actionsPlacement="bottom"
           actions={
             <>
               <Skeleton className="h-9 w-20 rounded-lg" />
@@ -1794,6 +1798,7 @@ export default function AdminPolicyEditPage() {
             ? t('adminPolicies.edit.titleNew')
             : t('adminPolicies.edit.titleEdit', { name: form.name })
         }
+        actionsPlacement="bottom"
         actions={
           <>
             <Button type="button" variant="ghost" onClick={() => navigate('/admin/policies')}>

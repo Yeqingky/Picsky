@@ -591,6 +591,7 @@ export default function AdminSettingsPage() {
   const header = (
     <PageHeader
       title={t('adminSystem.settings.title')}
+      actionsPlacement="bottom"
       actions={
         tab === 'oidc' ? undefined : draft ? (
           saveActions

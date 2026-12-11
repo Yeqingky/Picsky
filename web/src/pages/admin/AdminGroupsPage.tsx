@@ -357,7 +357,6 @@ export default function AdminGroupsPage() {
   const header = (
     <PageHeader
       title={t('nav.adminGroups')}
-      description={t('admin.groups.description')}
       actions={
         <Button variant="default" onClick={() => setDialog({ kind: 'create' })}>
           <Plus className="size-4" />

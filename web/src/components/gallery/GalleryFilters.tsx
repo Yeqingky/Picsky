@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import type { ReactNode } from 'react';
 import type { PolicySummary } from '../../api/types';
 import { Search as SearchIcon } from 'lucide-react';
 import { IMAGE_FORMATS } from '../../utils/constants';
@@ -24,12 +25,14 @@ export function GalleryFilters({
   value,
   policies,
   canFilterUser = false,
+  trailing,
   onChange,
   onClear,
 }: {
   value: GalleryFiltersValue;
   policies: PolicySummary[];
   canFilterUser?: boolean;
+  trailing?: ReactNode;
   onChange: (patch: Partial<GalleryFiltersValue>) => void;
   onClear: () => void;
 }) {
@@ -113,6 +116,8 @@ export function GalleryFilters({
           {t('gallery.filters.clear')}
         </Button>
       )}
+
+      {trailing && <div className="ml-auto flex shrink-0 items-center">{trailing}</div>}
     </div>
   );
 }

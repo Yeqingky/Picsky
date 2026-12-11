@@ -93,7 +93,6 @@ export const adminSystem = {
 
   tasks: {
     title: '维护队列',
-    description: '对象删除, 日志清理等异步任务; 失败任务保留在队列中, 可手动重试或删除',
     runSuccess: '任务 #{{id}} 已提交执行',
     deleteSuccess: '任务 #{{id}} 已删除',
     deleteTitle: '删除任务',
@@ -125,7 +124,6 @@ export const adminSystem = {
 
   logs: {
     title: '操作日志',
-    description: '审计记录: 动作, 操作者, 目标与来源地址',
     unauthenticated: '未认证',
     actionPlaceholder: '按动作筛选, 例如 image.delete',
     userIdPlaceholder: '用户 ID',

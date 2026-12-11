@@ -290,6 +290,7 @@ function UserMenu() {
 
 export function AppLayout() {
   const { permissions } = useAuth();
+  const { pathname } = useLocation();
 
   return (
     <Sidebar.Provider
@@ -314,7 +315,7 @@ export function AppLayout() {
             <SidebarNavTrigger />
           </div>
           <div className="flex-1" />
-          {hasPermission(permissions, 'upload') && (
+          {pathname === '/upload' && hasPermission(permissions, 'upload') && (
             <>
               <CompressionSettingsButton />
               <UploadSettingsButton />

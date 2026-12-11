@@ -273,7 +273,7 @@ export default function ProfilePage() {
 
   return (
     <>
-      <PageHeader title={t('nav.profile')} description={t('account.profile.description')} />
+      <PageHeader title={t('nav.profile')} />
 
       <div className="flex flex-col gap-4">
         <SectionCard title={t('account.profile.accountSection')}>

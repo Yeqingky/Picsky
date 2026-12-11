@@ -15,7 +15,6 @@ import { toast } from '../lib/toast';
 import { imagesApi, policiesApi } from '../api/images';
 import type { ImageRecord } from '../api/types';
 import type { GalleryView } from '../utils/constants';
-import { PageHeader } from '../components/PageHeader';
 import { EmptyState, ErrorState } from '../components/States';
 import { MasonryGrid } from '../components/MasonryGrid';
 import { MasonrySkeleton, SkeletonSurface } from '../components/skeletons';
@@ -299,58 +298,53 @@ export default function GalleryPage() {
   );
 
   const FooterComponent = useCallback(() => footer, [footer]);
+  const galleryActions = (
+    <div className="flex flex-wrap items-center gap-2">
+      <Tabs
+        variant="segmented"
+        size="sm"
+        value={view}
+        onValueChange={(next) => setView(next as GalleryView)}
+        tabs={[
+          {
+            value: 'masonry',
+            label: (
+              <>
+                <LayoutGrid className="size-4" aria-hidden="true" />
+                <span className="sr-only">{t('gallery.view.masonry')}</span>
+              </>
+            ),
+          },
+          {
+            value: 'list',
+            label: (
+              <>
+                <List className="size-4" aria-hidden="true" />
+                <span className="sr-only">{t('gallery.view.list')}</span>
+              </>
+            ),
+          },
+        ]}
+      />
+      <Button
+        size="sm"
+        variant={selectionMode ? 'default' : 'outline'}
+        onClick={() => {
+          setSelectionMode((value) => !value);
+          setSelectedIds([]);
+        }}
+      >
+        <Check className="size-4" />
+        {selectionMode ? t('gallery.selection.exit') : t('gallery.selection.enter')}
+      </Button>
+      {total > 0 && <Badge variant="outline">{t('common.table.total', { count: total })}</Badge>}
+    </div>
+  );
 
   return (
     <div>
-      <PageHeader
-        title={t('gallery.title')}
-        actions={
-          <>
-            <Tabs
-              variant="segmented"
-              size="sm"
-              value={view}
-              onValueChange={(next) => setView(next as GalleryView)}
-              tabs={[
-                {
-                  value: 'masonry',
-                  label: (
-                    <>
-                      <LayoutGrid className="size-4" aria-hidden="true" />
-                      <span className="sr-only">{t('gallery.view.masonry')}</span>
-                    </>
-                  ),
-                },
-                {
-                  value: 'list',
-                  label: (
-                    <>
-                      <List className="size-4" aria-hidden="true" />
-                      <span className="sr-only">{t('gallery.view.list')}</span>
-                    </>
-                  ),
-                },
-              ]}
-            />
-            <Button
-              size="sm"
-              variant={selectionMode ? 'default' : 'outline'}
-              onClick={() => {
-                setSelectionMode((value) => !value);
-                setSelectedIds([]);
-              }}
-            >
-              <Check className="size-4" />
-              {selectionMode ? t('gallery.selection.exit') : t('gallery.selection.enter')}
-            </Button>
-            {total > 0 && (
-              <Badge variant="outline">{t('common.table.total', { count: total })}</Badge>
-            )}
-          </>
-        }
-      />
-
       <GalleryFilters
+        trailing={galleryActions}
         value={filters}
         policies={policiesQuery.data?.items ?? []}
         canFilterUser={canViewAll}

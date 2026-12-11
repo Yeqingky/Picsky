@@ -197,7 +197,6 @@ export default function AdminLogsPage() {
   const header = (
     <PageHeader
       title={t('adminSystem.logs.title')}
-      description={t('adminSystem.logs.description')}
       actions={
         <Button
           variant="outline"

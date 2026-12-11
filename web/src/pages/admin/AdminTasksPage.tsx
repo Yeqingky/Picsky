@@ -319,7 +319,6 @@ export default function AdminTasksPage() {
   const header = (
     <PageHeader
       title={t('adminSystem.tasks.title')}
-      description={t('adminSystem.tasks.description')}
       actions={
         <>
           <Button

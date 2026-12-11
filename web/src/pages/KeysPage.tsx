@@ -153,7 +153,6 @@ export default function KeysPage() {
     <>
       <PageHeader
         title={t('nav.keys')}
-        description={t('account.keys.description')}
         actions={
           <Button onClick={openCreateDialog}>
             <Plus className="size-4" />

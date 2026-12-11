@@ -1181,6 +1181,9 @@ func (p *Policies) scanSource(policyID int64, subPath *string) (storage.Adapter,
 	if spec.URLFromBackend {
 		return nil, "", apperr.ErrInvalidRequest.WithMessage("由后端下发直链的存储策略不支持扫描补录")
 	}
+	if policy.Distribution == model.DistributionLocal {
+		return nil, "", apperr.ErrInvalidRequest.WithMessage("本地分发策略不支持扫描补录")
+	}
 	adapter, err := p.Adapter(policy)
 	if err != nil {
 		return nil, "", err

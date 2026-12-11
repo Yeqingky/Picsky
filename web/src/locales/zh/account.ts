@@ -1,7 +1,6 @@
 /* API 密钥页与个人设置页文案 */
 export const account = {
   keys: {
-    description: 'API 密钥用于 OpenAPI (/api/v1), 通过 X-API-Key 请求头认证',
     create: '新建密钥',
     createTitle: '新建 API 密钥',
     createSubmit: '创建',
@@ -24,7 +23,6 @@ export const account = {
   },
 
   profile: {
-    description: '账号信息, 密码, 两步验证与偏好',
     accountSection: '账号信息',
     username: '用户名',
     email: '邮箱',

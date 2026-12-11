@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { Pencil, Plus, ScanSearch, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from '../../lib/toast';
 import { useTranslation } from 'react-i18next';
@@ -39,14 +39,6 @@ export default function AdminPoliciesPage() {
     },
   });
 
-  const scanMutation = useMutation({
-    mutationFn: (id: number) => adminPoliciesApi.scan(id),
-    onSuccess: async () => {
-      toast.success(t('adminPolicies.list.scanSubmitted'));
-      await queryClient.invalidateQueries({ queryKey: ['admin', 'tasks'] });
-    },
-  });
-
   const reorderMutation = useMutation({
     mutationFn: (ids: number[]) => adminPoliciesApi.reorder(ids),
     onMutate: (ids) => {
@@ -74,7 +66,6 @@ export default function AdminPoliciesPage() {
   });
 
   const { mutate: removePolicy } = removeMutation;
-  const { mutate: scanPolicy } = scanMutation;
   const { mutate: reorderPolicies } = reorderMutation;
   const toggleMutation = useMutation({
     mutationFn: ({ id, enabled }: { id: number; enabled: boolean }) =>
@@ -147,29 +138,29 @@ export default function AdminPoliciesPage() {
         header: t('adminPolicies.list.col.urls'),
         className: 'w-[200px]',
         cell: (row) => {
+          const mode = t(`adminPolicies.distribution.${row.distribution}`);
           const urls = row.urls;
           if (urls.length === 0) {
-            if (row.url_from_backend) {
-              return (
-                <span className="text-muted-foreground text-sm">
-                  {t('adminPolicies.list.notApplicable')}
-                </span>
-              );
-            }
-            return <span className="text-muted-foreground text-sm">-</span>;
+            const count = row.url_from_backend ? t('adminPolicies.list.notApplicable') : '-';
+            return <span className="text-muted-foreground text-sm">{`${mode}(${count})`}</span>;
           }
-          const defaultUrl = urls.find((item) => item.is_default) ?? urls[0];
+          const count = t('adminPolicies.list.urlsCount', { count: urls.length });
           return (
             <Tooltip>
               <TooltipTrigger asChild>
-                <span className="flex min-w-0 items-center gap-1">
-                  <span className="text-sm">
-                    {t('adminPolicies.list.urlsCount', { count: urls.length })}
-                  </span>
-                  <Badge>{defaultUrl.alias || t('common.defaultAlias')}</Badge>
-                </span>
+                <span className="text-sm">{`${mode}(${count})`}</span>
               </TooltipTrigger>
-              <TooltipContent>{defaultUrl.url}</TooltipContent>
+              <TooltipContent>
+                <div className="flex flex-col gap-0.5 text-left">
+                  {urls.map((item, index) => (
+                    <span key={`${item.url}-${index}`}>
+                      {item.alias || item.is_default
+                        ? `${item.alias || t('common.defaultAlias')}: ${item.url}`
+                        : item.url}
+                    </span>
+                  ))}
+                </div>
+              </TooltipContent>
             </Tooltip>
           );
         },
@@ -202,11 +193,6 @@ export default function AdminPoliciesPage() {
         header: t('adminPolicies.list.col.actions'),
         className: 'w-[150px]',
         cell: (row) => {
-          const scannable =
-            !row.url_from_backend &&
-            row.capabilities.includes('list') &&
-            row.capabilities.includes('read');
-          const scanning = scanMutation.isPending && scanMutation.variables === row.id;
           const toggling = toggleMutation.isPending && toggleMutation.variables?.id === row.id;
           const loginRequired = row.type === 'cloudreve' && !row.login_ready;
           return (
@@ -234,26 +220,6 @@ export default function AdminPoliciesPage() {
                     : row.enabled
                       ? t('adminPolicies.list.disable')
                       : t('adminPolicies.list.enable')}
-                </TooltipContent>
-              </Tooltip>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span className="inline-flex">
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={t('adminPolicies.list.scan')}
-                      disabled={!scannable || scanning}
-                      onClick={() => scanPolicy(row.id)}
-                    >
-                      <ScanSearch className="size-4" />
-                    </Button>
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent>
-                  {scannable
-                    ? t('adminPolicies.list.scan')
-                    : t('adminPolicies.list.scanUnsupported')}
                 </TooltipContent>
               </Tooltip>
               <Tooltip>
@@ -299,9 +265,6 @@ export default function AdminPoliciesPage() {
       handleDelete,
       removeMutation.isPending,
       removeMutation.variables,
-      scanMutation.isPending,
-      scanMutation.variables,
-      scanPolicy,
       toggleMutation.isPending,
       toggleMutation.variables,
       togglePolicy,
@@ -317,11 +280,7 @@ export default function AdminPoliciesPage() {
 
   return (
     <div>
-      <PageHeader
-        title={t('adminPolicies.list.title')}
-        description={t('adminPolicies.list.description')}
-        actions={createButton}
-      />
+      <PageHeader title={t('adminPolicies.list.title')} actions={createButton} />
 
       {policiesQuery.isError ? (
         <ErrorState

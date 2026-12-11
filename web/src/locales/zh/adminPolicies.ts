@@ -2,11 +2,7 @@
 export const adminPolicies = {
   list: {
     title: '存储策略',
-    description: '配置存储驱动, 魔法路径, 分发域名与冲突策略; 策略由用户组授权后对组内用户可见.',
     create: '新建策略',
-    scan: '扫描补录',
-    scanSubmitted: '已提交扫描任务.',
-    scanUnsupported: '该策略不支持扫描补录 (需要目录列举与内容读取能力).',
     loadFailed: '存储策略加载失败',
     empty: '暂无存储策略',
     emptyHint: '新建一条策略后, 可在用户组中把策略加入白名单授权给用户.',
@@ -21,7 +17,7 @@ export const adminPolicies = {
       name: '名称',
       type: '存储驱动',
       conflict: '冲突策略',
-      urls: '分发域名',
+      urls: '分发方式',
       usage: '使用情况',
       updatedAt: '更新时间',
       actions: '操作',

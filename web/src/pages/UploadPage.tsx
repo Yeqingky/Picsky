@@ -551,7 +551,7 @@ export default function UploadPage() {
   if (!canUpload) {
     return (
       <div>
-        <PageHeader title={t('upload.title')} description={t('upload.description')} />
+        <PageHeader title={t('upload.title')} />
         <Alert>
           <AlertTitle>{t('upload.noPermission.title')}</AlertTitle>
           <AlertDescription>{t('upload.noPermission.description')}</AlertDescription>
