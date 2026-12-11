@@ -16,6 +16,9 @@ export interface PolicyTransferSource {
   distribution: DistributionMode;
   enabled: boolean;
   endpoint: string;
+  region: string;
+  bucket: string;
+  pathStyle: PolicyAddressingStyle;
   bucketId: string;
   directory: string;
   autoLogin: boolean;
@@ -48,10 +51,20 @@ export interface PolicyTransferPayload {
   reuse_released_seq: boolean;
   max_file_size_bytes: number;
   concurrency_limit: number;
-  config: { endpoint: string; bucket_id?: string; directory?: string; auto_login?: string };
+  config: {
+    endpoint: string;
+    region?: string;
+    bucket?: string;
+    path_style?: 'true' | 'false';
+    bucket_id?: string;
+    directory?: string;
+    auto_login?: string;
+  };
   secrets?: {
     username?: string;
     password?: string;
+    access_key?: string;
+    secret_key?: string;
     token?: string;
     cookie?: string;
     cookie_expires?: string;
@@ -70,6 +83,9 @@ export interface PolicyTransferResult {
   distribution?: DistributionMode;
   enabled?: boolean;
   endpoint?: string;
+  region?: string;
+  bucket?: string;
+  pathStyle?: PolicyAddressingStyle;
   bucketId?: string;
   directory?: string;
   autoLogin?: boolean;
@@ -92,6 +108,8 @@ export interface PolicyTransferResult {
 
 export type PolicyTransferErrorKey =
   'invalidJson' | 'notObject' | 'empty' | 'typeUnsupported' | 'field';
+
+export type PolicyAddressingStyle = 'path' | 'virtual';
 
 export class PolicyTransferError extends Error {
   constructor(
@@ -131,6 +149,8 @@ export function buildPolicyTransferPayload(source: PolicyTransferSource): Policy
   const secrets: {
     username?: string;
     password?: string;
+    access_key?: string;
+    secret_key?: string;
     token?: string;
     cookie?: string;
     cookie_expires?: string;
@@ -138,7 +158,10 @@ export function buildPolicyTransferPayload(source: PolicyTransferSource): Policy
     refresh_expires?: string;
     access_expires?: string;
   } = {};
-  if (source.type === 'oneimg') {
+  if (source.type === 's3') {
+    if (source.username.trim() !== '') secrets.access_key = source.username.trim();
+    if (source.password !== '') secrets.secret_key = source.password;
+  } else if (source.type === 'oneimg') {
     if (source.token.trim() !== '') secrets.token = source.token.trim();
   } else if (source.type === 'acgfaka') {
     if (source.autoLogin) {
@@ -180,6 +203,11 @@ export function buildPolicyTransferPayload(source: PolicyTransferSource): Policy
   if (source.type === 'cloudreve') {
     payload.config.directory = source.directory;
     payload.config.auto_login = source.autoLogin ? 'true' : 'false';
+  }
+  if (source.type === 's3') {
+    payload.config.region = source.region;
+    payload.config.bucket = source.bucket;
+    payload.config.path_style = source.pathStyle === 'path' ? 'true' : 'false';
   }
   if (source.type === 'acgfaka') {
     payload.config.auto_login = source.autoLogin ? 'true' : 'false';
@@ -298,6 +326,9 @@ export function parsePolicyTransfer(
   }
 
   let endpoint = readString(root, 'endpoint', 'endpoint');
+  let region = readString(root, 'region', 'region');
+  let bucket = readString(root, 'bucket', 'bucket');
+  let pathStyleRaw = readString(root, 'path_style', 'path_style');
   let bucketId = readString(root, 'bucket_id', 'bucket_id');
   let directory = readString(root, 'directory', 'directory');
   let autoLogin = readString(root, 'auto_login', 'auto_login');
@@ -305,16 +336,37 @@ export function parsePolicyTransfer(
   if (config !== undefined) {
     const configRecord = asObject(config, 'config');
     const configEndpoint = readString(configRecord, 'endpoint', 'config.endpoint');
+    const configRegion = readString(configRecord, 'region', 'config.region');
+    const configBucket = readString(configRecord, 'bucket', 'config.bucket');
+    const configPathStyle = readString(configRecord, 'path_style', 'config.path_style');
     const configBucketId = readString(configRecord, 'bucket_id', 'config.bucket_id');
     const configDirectory = readString(configRecord, 'directory', 'config.directory');
     const configAutoLogin = readString(configRecord, 'auto_login', 'config.auto_login');
     if (configEndpoint !== undefined) endpoint = configEndpoint;
+    if (configRegion !== undefined) region = configRegion;
+    if (configBucket !== undefined) bucket = configBucket;
+    if (configPathStyle !== undefined) pathStyleRaw = configPathStyle;
     if (configBucketId !== undefined) bucketId = configBucketId;
     if (configDirectory !== undefined) directory = configDirectory;
     if (configAutoLogin !== undefined) autoLogin = configAutoLogin;
   }
   if (endpoint !== undefined) {
     result.endpoint = endpoint;
+    recognized += 1;
+  }
+  if (region !== undefined) {
+    result.region = region;
+    recognized += 1;
+  }
+  if (bucket !== undefined) {
+    result.bucket = bucket;
+    recognized += 1;
+  }
+  if (pathStyleRaw !== undefined) {
+    if (pathStyleRaw !== 'true' && pathStyleRaw !== 'false') {
+      throw new PolicyTransferError('field', 'config.path_style');
+    }
+    result.pathStyle = pathStyleRaw === 'true' ? 'path' : 'virtual';
     recognized += 1;
   }
   if (bucketId !== undefined) {
@@ -346,6 +398,8 @@ export function parsePolicyTransfer(
     const secretRecord = asObject(secrets, 'secrets');
     const secretUsername = readString(secretRecord, 'username', 'secrets.username');
     const secretPassword = readString(secretRecord, 'password', 'secrets.password');
+    const secretAccessKey = readString(secretRecord, 'access_key', 'secrets.access_key');
+    const secretSecretKey = readString(secretRecord, 'secret_key', 'secrets.secret_key');
     const secretToken = readString(secretRecord, 'token', 'secrets.token');
     const secretCookie = readString(secretRecord, 'cookie', 'secrets.cookie');
     const secretCookieExpires = readString(
@@ -366,6 +420,8 @@ export function parsePolicyTransfer(
     );
     if (secretUsername !== undefined) username = secretUsername;
     if (secretPassword !== undefined) password = secretPassword;
+    if (secretAccessKey !== undefined) username = secretAccessKey;
+    if (secretSecretKey !== undefined) password = secretSecretKey;
     if (secretToken !== undefined) token = secretToken;
     if (secretCookie !== undefined) cookie = secretCookie;
     if (secretCookieExpires !== undefined) cookieExpires = secretCookieExpires;

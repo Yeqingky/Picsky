@@ -121,7 +121,7 @@ type FieldOption struct {
 }
 
 // Field 描述一个配置字段, 供管理后台渲染表单.
-// Type 为空时按文本输入处理; 当前支持 text (默认) 与 radio.
+// Type 为空时按文本输入处理; 当前支持 text (默认), radio 与 select.
 type Field struct {
 	Name        string        `json:"name"`
 	Label       string        `json:"label"`

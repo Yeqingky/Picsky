@@ -90,6 +90,7 @@ import type { PolicyTransferResult } from './policyTransfer';
  */
 const TYPE_OPTIONS = [
   'webdav',
+  's3',
   'ftp',
   'sobot',
   'celine',
@@ -140,6 +141,11 @@ const NEW_TYPE_TRAITS: Record<
 > = {
   webdav: {
     capabilities: ['upload', 'list', 'read', 'delete', 'overwrite', 'stat', 'mkdir'],
+    distributionModes: ['local', 'remote'],
+    urlFromBackend: false,
+  },
+  s3: {
+    capabilities: ['upload', 'list', 'read', 'delete', 'overwrite', 'stat'],
     distributionModes: ['local', 'remote'],
     urlFromBackend: false,
   },
@@ -265,6 +271,8 @@ interface UrlRow {
   url: string;
 }
 
+type S3AddressingStyle = 'path' | 'virtual';
+
 interface FormState {
   name: string;
   hint: string;
@@ -272,6 +280,9 @@ interface FormState {
   distribution: DistributionMode;
   enabled: boolean;
   endpoint: string;
+  region: string;
+  bucket: string;
+  pathStyle: S3AddressingStyle;
   token: string;
   bucketId: string;
   directory: string;
@@ -376,6 +387,9 @@ function formStateFromPolicy(policy: AdminPolicy): FormState {
     distribution: policy.distribution,
     enabled: policy.enabled,
     endpoint: typeof policy.config.endpoint === 'string' ? policy.config.endpoint : '',
+    region: typeof policy.config.region === 'string' ? policy.config.region : '',
+    bucket: typeof policy.config.bucket === 'string' ? policy.config.bucket : '',
+    pathStyle: policy.config.path_style === 'false' ? 'virtual' : 'path',
     token: policy.secrets?.token ?? '',
     bucketId: typeof policy.config.bucket_id === 'string' ? policy.config.bucket_id : '',
     directory:
@@ -383,8 +397,10 @@ function formStateFromPolicy(policy: AdminPolicy): FormState {
         ? policy.config.directory
         : defaultDirectoryFor(policy.type),
     autoLogin: policy.config.auto_login === 'true',
-    username: policy.secrets?.username ?? '',
-    password: policy.secrets?.password ?? '',
+    username:
+      policy.type === 's3' ? (policy.secrets?.access_key ?? '') : (policy.secrets?.username ?? ''),
+    password:
+      policy.type === 's3' ? (policy.secrets?.secret_key ?? '') : (policy.secrets?.password ?? ''),
     cloudreveLoggedIn: policy.login_ready === true,
     cloudreveRefreshToken: policy.secrets?.refresh_token ?? '',
     cloudreveRefreshExpires: policy.secrets?.refresh_expires ?? '',
@@ -729,6 +745,9 @@ export default function AdminPolicyEditPage() {
       distribution: 'remote',
       enabled: true,
       endpoint: '',
+      region: '',
+      bucket: '',
+      pathStyle: 'path',
       token: '',
       bucketId: '',
       directory: CLOUDREVE_DEFAULT_DIRECTORY,
@@ -808,6 +827,7 @@ export default function AdminPolicyEditPage() {
     }
 
     if (
+      form.type !== 's3' &&
       (!formURLFromBackend ||
         form.type === 'cloudreve' ||
         form.type === 'oneimg' ||
@@ -815,6 +835,12 @@ export default function AdminPolicyEditPage() {
       form.endpoint.trim() === ''
     ) {
       next.endpoint = t('adminPolicies.edit.error.endpointRequired');
+    }
+
+    if (form.type === 's3') {
+      if (form.bucket.trim() === '') {
+        next.bucket = t('adminPolicies.edit.error.s3BucketRequired');
+      }
     }
 
     if (form.type === 'oneimg' && form.token.trim() === '') {
@@ -944,6 +970,7 @@ export default function AdminPolicyEditPage() {
     if (Object.keys(errors).length > 0) return;
 
     const isCloudreve = form.type === 'cloudreve';
+    const isS3 = form.type === 's3';
     const isOneImg = form.type === 'oneimg';
     const isAcgFaka = form.type === 'acgfaka';
     const isFtp = form.type === 'ftp';
@@ -951,6 +978,8 @@ export default function AdminPolicyEditPage() {
     const secrets: {
       username?: string;
       password?: string;
+      access_key?: string;
+      secret_key?: string;
       token?: string;
       cookie?: string;
       cookie_expires?: string;
@@ -958,7 +987,10 @@ export default function AdminPolicyEditPage() {
       refresh_expires?: string;
       access_expires?: string;
     } = {};
-    if (isOneImg) {
+    if (isS3) {
+      if (form.username.trim() !== '') secrets.access_key = form.username.trim();
+      if (form.password !== '') secrets.secret_key = form.password;
+    } else if (isOneImg) {
       if (form.token.trim() !== '') secrets.token = form.token.trim();
     } else if (isAcgFaka) {
       secrets.cookie = form.acgfakaCookie.trim();
@@ -1046,7 +1078,14 @@ export default function AdminPolicyEditPage() {
           reuse_released_seq: form.reuseReleasedSeq,
           config: isFtp
             ? { endpoint: form.endpoint.trim(), directory: form.directory.trim() }
-            : { endpoint: form.endpoint.trim() },
+            : isS3
+              ? {
+                  endpoint: form.endpoint.trim(),
+                  region: form.region.trim(),
+                  bucket: form.bucket.trim(),
+                  path_style: form.pathStyle === 'path' ? 'true' : 'false',
+                }
+              : { endpoint: form.endpoint.trim() },
           urls: urlRows,
         };
     if (
@@ -1439,6 +1478,9 @@ export default function AdminPolicyEditPage() {
               distribution: form.distribution,
               enabled: form.enabled,
               endpoint: form.endpoint,
+              region: form.region,
+              bucket: form.bucket,
+              pathStyle: form.pathStyle,
               token: form.token,
               bucketId: form.bucketId,
               directory: form.directory,
@@ -1514,6 +1556,9 @@ export default function AdminPolicyEditPage() {
         next.acgfakaCookie = '';
         next.acgfakaCookieExpires = '';
       }
+      if (patch.region !== undefined) next.region = patch.region;
+      if (patch.bucket !== undefined) next.bucket = patch.bucket;
+      if (patch.pathStyle !== undefined) next.pathStyle = patch.pathStyle;
       if (patch.token !== undefined) next.token = patch.token;
       if (patch.cookie !== undefined) {
         next.acgfakaCookie = patch.cookie;
@@ -1720,6 +1765,7 @@ export default function AdminPolicyEditPage() {
   }
 
   const isCloudreve = form.type === 'cloudreve';
+  const isS3 = form.type === 's3';
   const isOneImg = form.type === 'oneimg';
   const isAcgFaka = form.type === 'acgfaka';
   const isColorful = form.type === 'colorful';
@@ -1734,10 +1780,18 @@ export default function AdminPolicyEditPage() {
         label={
           isCloudreve
             ? t('adminPolicies.edit.field.cloudreveEmail')
-            : t('adminPolicies.edit.field.username')
+            : isS3
+              ? t('adminPolicies.edit.field.s3AccessKey')
+              : t('adminPolicies.edit.field.username')
         }
         error={errorFor('username')}
-        hint={isCloudreve ? t('adminPolicies.edit.field.cloudreveEmailHint') : undefined}
+        hint={
+          isCloudreve
+            ? t('adminPolicies.edit.field.cloudreveEmailHint')
+            : isS3
+              ? t('adminPolicies.edit.field.s3AccessKeyHint')
+              : undefined
+        }
       >
         <Input
           id="policy-username"
@@ -1752,12 +1806,16 @@ export default function AdminPolicyEditPage() {
       </FormField>
       <FormField
         id="policy-password"
-        label={t('adminPolicies.edit.field.password')}
+        label={
+          isS3 ? t('adminPolicies.edit.field.s3SecretKey') : t('adminPolicies.edit.field.password')
+        }
         error={errorFor('password')}
         hint={
           isCloudreve
             ? t('adminPolicies.edit.field.cloudrevePasswordHint')
-            : t('adminPolicies.edit.field.passwordHint')
+            : isS3
+              ? t('adminPolicies.edit.field.s3SecretKeyHint')
+              : t('adminPolicies.edit.field.passwordHint')
         }
       >
         <div className="relative">
@@ -2045,12 +2103,16 @@ export default function AdminPolicyEditPage() {
                 label={
                   isFtp
                     ? t('adminPolicies.edit.field.ftpEndpoint')
-                    : t('adminPolicies.edit.field.endpoint')
+                    : isS3
+                      ? t('adminPolicies.edit.field.s3Endpoint')
+                      : t('adminPolicies.edit.field.endpoint')
                 }
                 error={errorFor('endpoint')}
                 hint={
                   isFtp ? (
                     t('adminPolicies.edit.field.ftpEndpointHint')
+                  ) : isS3 ? (
+                    t('adminPolicies.edit.field.s3EndpointHint')
                   ) : isCloudreve ? (
                     <>
                       <ExternalLink href="https://github.com/netcccyun/pan">
@@ -2102,22 +2164,87 @@ export default function AdminPolicyEditPage() {
                   placeholder={
                     isFtp
                       ? t('adminPolicies.edit.field.ftpEndpointPlaceholder')
-                      : isCloudreve
-                        ? t('adminPolicies.edit.field.cloudreveEndpointPlaceholder')
-                        : isOneImg
-                          ? t('adminPolicies.edit.field.oneimgEndpointPlaceholder')
-                          : isAcgFaka
-                            ? t('adminPolicies.edit.field.acgfakaEndpointPlaceholder')
-                            : isColorful
-                              ? t('adminPolicies.edit.field.colorfulEndpointPlaceholder')
-                              : isLittlePan
-                                ? t('adminPolicies.edit.field.littlepanEndpointPlaceholder')
-                                : t('adminPolicies.edit.field.endpointPlaceholder')
+                      : isS3
+                        ? t('adminPolicies.edit.field.s3EndpointPlaceholder')
+                        : isCloudreve
+                          ? t('adminPolicies.edit.field.cloudreveEndpointPlaceholder')
+                          : isOneImg
+                            ? t('adminPolicies.edit.field.oneimgEndpointPlaceholder')
+                            : isAcgFaka
+                              ? t('adminPolicies.edit.field.acgfakaEndpointPlaceholder')
+                              : isColorful
+                                ? t('adminPolicies.edit.field.colorfulEndpointPlaceholder')
+                                : isLittlePan
+                                  ? t('adminPolicies.edit.field.littlepanEndpointPlaceholder')
+                                  : t('adminPolicies.edit.field.endpointPlaceholder')
                   }
                   aria-invalid={errorFor('endpoint') !== undefined}
-                  required
+                  required={!isS3}
                 />
               </FormField>
+              {isS3 && (
+                <>
+                  <FormField
+                    id="policy-s3-region"
+                    label={t('adminPolicies.edit.field.s3Region')}
+                    hint={t('adminPolicies.edit.field.s3RegionHint')}
+                    error={errorFor('region')}
+                    className="sm:w-80"
+                  >
+                    <Input
+                      id="policy-s3-region"
+                      value={form.region}
+                      onChange={(event) => updateForm({ region: event.target.value })}
+                      placeholder="us-east-1"
+                      className="font-mono"
+                      autoComplete="off"
+                      aria-invalid={errorFor('region') !== undefined}
+                    />
+                  </FormField>
+                  <FormField
+                    id="policy-s3-bucket"
+                    label={t('adminPolicies.edit.field.s3Bucket')}
+                    hint={t('adminPolicies.edit.field.s3BucketHint')}
+                    error={errorFor('bucket')}
+                    className="sm:w-80"
+                  >
+                    <Input
+                      id="policy-s3-bucket"
+                      value={form.bucket}
+                      onChange={(event) => updateForm({ bucket: event.target.value })}
+                      placeholder="my-bucket"
+                      className="font-mono"
+                      autoComplete="off"
+                      aria-invalid={errorFor('bucket') !== undefined}
+                    />
+                  </FormField>
+                  <FormField
+                    id="policy-s3-path-style"
+                    label={t('adminPolicies.edit.field.s3AddressingStyle')}
+                    hint={t('adminPolicies.edit.field.s3AddressingStyleHint')}
+                    className="sm:w-80"
+                  >
+                    <Select
+                      value={form.pathStyle}
+                      onValueChange={(value) =>
+                        updateForm({ pathStyle: value as S3AddressingStyle })
+                      }
+                    >
+                      <SelectTrigger id="policy-s3-path-style" className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="path">
+                          {t('adminPolicies.edit.field.s3PathStyle')}
+                        </SelectItem>
+                        <SelectItem value="virtual">
+                          {t('adminPolicies.edit.field.s3VirtualHostedStyle')}
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </FormField>
+                </>
+              )}
               {isFtp && (
                 <FormField
                   id="policy-ftp-directory"

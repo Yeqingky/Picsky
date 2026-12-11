@@ -411,7 +411,7 @@ export interface AdminPolicy {
     endpoint?: string;
     region?: string;
     bucket?: string;
-    path_style?: boolean;
+    path_style?: 'true' | 'false';
     [key: string]: unknown;
   };
   secrets_present: boolean;
@@ -419,6 +419,8 @@ export interface AdminPolicy {
   secrets?: {
     username?: string;
     password?: string;
+    access_key?: string;
+    secret_key?: string;
     token?: string;
     cookie?: string;
     cookie_expires?: string;
@@ -465,6 +467,8 @@ export interface AdminPolicyWriteRequest {
   secrets?: {
     username?: string;
     password?: string;
+    access_key?: string;
+    secret_key?: string;
     token?: string;
     cookie?: string;
     cookie_expires?: string;
