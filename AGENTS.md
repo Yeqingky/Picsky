@@ -54,14 +54,14 @@ Picsky/
 |   `-- web/        go:embed 前端产物 (build/ 由 scripts/build.sh 生成)
 |-- migrations/     数据库迁移与默认设置
 |-- scripts/        构建脚本
-|-- web/            前端工程 (独立 npm 项目, React + TypeScript + Vite + Tailwind CSS v4 + shadcn/ui, 产物输出 build/)
+|-- web/            前端工程 (独立 npm 项目, React + TypeScript + Vite + Tailwind CSS v4 + @cloudflare/kumo + ECharts, 产物输出 build/)
 |   `-- public/     站点资源 (logo.svg 站点图标与桌面图标源文件, logo.png 无损栅格, logo.webp 质量 95)
 |-- desktop/        Windows 托盘客户端 (Go + MyGo 原生 UI)
 |   `-- src/
-|       |-- components/ui/  shadcn 基元 (CLI 生成, 已排除 Prettier)
+|       |-- components/ui/  Kumo 适配基元 (按钮, 输入, 弹层, 表格等)
 |       |-- components/     业务组件 (DataTable, DatePicker, TagsInput, States, gallery/, upload/ 等)
-|       |-- lib/utils.ts    类名合并 (cn)
-|       |-- index.css       全局样式与设计令牌 (语义颜色, 圆角, 骨架扫光)
+|       |-- lib/utils.ts    类名合并 (Kumo cn)
+|       |-- index.css       全局样式与 Kumo 语义令牌映射
 |       `-- theme/          主题模式 (light / dark / system)
 ```
 
@@ -124,13 +124,14 @@ Picsky/
 - 后台区域入口按任一管理权限位判定 (`view_all`, `delete_all`, `manage_policies`, `manage_users`, `manage_groups`, `manage_settings`, `view_logs`), 各管理接口仍按自身权限位校验; `/admin/stats` 只要求后台入口.
 - 用户组权限委派必须是调用者当前有效权限的子集; 创建用户/改组, 创建/更新用户组与设置新用户默认组都校验此约束. 管理员更新或删除用户前也校验目标用户实际权限组, 未验证/封禁账号按 `restore_group_id` 判定, 超出调用者权限返回 403.
 - 更新/删除用户组或覆盖其策略白名单前校验目标组当前权限, 超出调用者权限返回 403; 组 PATCH 未出现的字段保持不变, 显式 `null` 清除可空字段, 移除 `upload` 权限时自动清除配额与上传限额.
-- 前端样式只使用 Tailwind CSS v4 与 `src/index.css` 的语义令牌 (`background`, `card`, `muted`, `primary`, `destructive`, `success`, `warning`, `info`, `border`, `ring`, `chart-*`), 禁止硬编码色值与 CSS-in-JS.
+- 前端样式使用 Tailwind CSS v4 与 Kumo 语义令牌 (`bg-kumo-base`, `bg-kumo-canvas`, `bg-kumo-recessed`, `text-kumo-default`, `text-kumo-subtle`, `border-kumo-line`, `ring-kumo-focus` 等), `src/index.css` 只把旧应用令牌映射到 Kumo 令牌; 禁止硬编码色值与 CSS-in-JS.
 - 系统设置表单控件按字段内容限宽; 站点设置包含图片分发路径 (`distribution_path`, 默认 `/i`, 必须以 `/` 开头且不能与 API 前缀冲突), 修改后同步本地策略中等于旧默认域名的分发域名行; 人机验证关闭时隐藏配置字段, 服务地址仅在选择 Cap 时显示; 注册邮箱白名单按完整域名精确匹配, 留空时不限制; 列表输入复用 `TagsInput`.
 - 保存系统设置时, SMTP 服务器, 端口或加密方式, 以及人机验证提供方或服务地址发生变化且未同时提交对应密钥时, 必须清空旧密钥; 端点未变化时不得误清空.
-- 组件层是 shadcn/ui: 新增基元用 `npx shadcn@latest add <name>` (写入 `src/components/ui/`), 业务组件放 `src/components/`; 禁止 MUI, Emotion 与 CSS-in-JS; 在成熟专用库明显优于自研时可以引入其他组件库 (当前: 图片查看使用 `photoswipe`), 图标统一 lucide-react, 全局提示统一 sonner 并挂在顶部居中; 业务代码从 `web/src/lib/toast.ts` 调用 (成功 3 秒, 信息 4 秒, 警告与错误 5 秒), 不直接 import sonner; 每类通知用语义令牌着色 (成功 `--success`, 信息 `--info`, 警告 `--warning`, 错误 `--destructive`), 规则写在 `web/src/index.css` 顶层 (不能放进 `@layer`, 否则被 sonner 运行时样式覆盖).
+- UI 组件库为 `@cloudflare/kumo`: 业务界面复用 `src/components/ui/` 的 Kumo 适配层, 或直接使用 Kumo 组件与原语; 禁止引入 shadcn/ui, Radix UI, MUI, Emotion 与 CSS-in-JS; 业务组件放 `src/components/`; 在成熟专用库明显优于自研时可以引入其他组件库 (当前: 图片查看使用 `photoswipe`, 图表使用 Kumo Chart/ECharts); Kumo 界面图标使用 `@phosphor-icons/react`, 其余图标保持 lucide-react; 全局提示统一使用 Kumo Toasty (右下角), 业务代码从 `web/src/lib/toast.ts` 调用 (成功 3 秒, 信息 4 秒, 警告与错误 5 秒), 不直接调用 toast manager; 通知类型由 Kumo variant 着色.
+- Kumo 样式由 `web/src/index.css` 引入 `@cloudflare/kumo/styles` 并通过 `@source` 扫描包产物; 主题切换同步 `data-mode` 与 `color-scheme`; Kumo 链接通过 `LinkProvider` 适配 React Router, 侧栏菜单使用 `href` 保持客户端路由; 图表使用 `ChartPalette` 生成亮/暗主题色; Kumo 分类色板只有 6 色, 策略分布环形图在超过 6 个策略时使用扩展亮/暗色板, 保持各扇区颜色不同.
 - 表格统一用 `src/components/DataTable.tsx`, 日期选择统一用 `src/components/DatePicker.tsx`, 空/错状态统一用 `src/components/States.tsx`; 需要新交互时先扩展这些共享组件.
 - 加载骨架必须贴合实际页面结构; 表格首屏与局部刷新复用 `DataTable` 的列定义, 表头和行高, 瀑布流骨架复用 `MasonryGrid` 排布; 已知页面不得用通用表单/卡片骨架替代真实布局.
-- 移动端与低高度视口下的对话框最大高度为 `100dvh - 2rem`, 内容超出时在弹窗内纵向滚动, 不得裁切表单或底部操作按钮.
+- 对话框与侧边面板统一使用 Kumo Dialog: 弹窗内容超出时在面板内纵向滚动, 不得裁切表单或底部操作按钮; 侧边面板铺满视口高度.
 - 存储策略分发域名列表的"别名"与"域名 URL"列名与"添加域名"按钮在顶部同行, 只显示一次; 桌面端拖动手柄排序且首项为默认, 删除首项后新的首项接替, 小屏幕纵向排列.
 - 读取图片列表与详情时, 只要策略存在默认分发域名, 直链必须按当前默认域名加记录 `rel_path` 重新拼接, 不得直接返回记录保存的旧 URL; 修改或补配默认域名后已有记录立即生效; 无默认域名时回退记录 URL. 该规则适用于所有支持分发域名的驱动. 初春图床的域名说明显示在 "添加域名" 按钮下方, 仅在没有域名时显示, 添加首个域名后隐藏.
 - 存储策略编辑页的对象键与域名 URL 对照表只在基本信息 / 分发域名标签下显示 (魔法路径已有实时预览, 不重复展示); 基本信息底部对所有驱动显示驱动能力徽标; 分发域名标签名为"分发域名"; 冲突策略示例只使用默认分发域名.
@@ -157,12 +158,15 @@ Picsky/
 - 图库瀑布流卡片外层使用 `content-visibility: auto` 与 `contain-intrinsic-block-size`, 离屏卡片跳过布局与绘制; 不得卸载 `<img>` 节点, 避免滚动回看时重新加载.
 - 弹层遮罩不使用 `backdrop-filter` 模糊, 只使用半透明背景与透明度动画; 全屏模糊会在图库上方每帧重算, 导致抽屉展开掉帧. 图片查看器背景例外: 按要求模糊图库网页, 使用全屏 `backdrop-filter`, 不叠加图片放大背景.
 - `LazyImage` 的加载与失败状态必须绑定当前图片直链; 直链变化时应同步派生 `loading` 状态, 不依赖 effect 异步重置.
-- `TabsTrigger` 的指针焦点环由 `ui/tabs.tsx` 统一处理: `pointerdown` 设置 `data-pointer-focus`, `keydown` 与 `blur` 清除; 指针点击不显示焦点环, 键盘导航保留焦点环; 页面不得重复实现该逻辑.
+- 横向标签页统一使用 Kumo `Tabs` 的 segmented 小号样式 (`variant="segmented"` 配合 `size="sm"`), 不使用下划线样式; 页面不得自行实现标签焦点环或指针焦点逻辑.
+- 页面级操作 (`PageHeader.actions`) 固定显示在右下角操作栏, 操作栏顶部边线与左侧栏底部边线共线; 仅当页面存在操作时显示该操作栏, 主内容底部预留操作栏高度; 全局顶栏的压缩设置, 上传设置, 主题与用户菜单仍位于右上角.
 - 所有外部图片必须设置 `referrerPolicy`: `LazyImage` 统一处理图库卡片, 列表与预览, PhotoSwipe 在 `contentLoadImage` 事件中设置动态创建的图片; 命中 Referrer 白名单时发送 Referer, 否则 `no-referrer`.
 - `referrer_allowlist` 按行保存, 一行一个域名, 后端规范化并去重 (最多 100 个); 匹配使用域名后缀, 例如 `a.com` 命中 `x.a.com`; 留空表示全部禁止 Referer.
 - 复制 HTML 格式时必须对 URL 与文件名执行 HTML 属性上下文转义; 其他复制格式保持各自的原始格式.
 - 个人设置账户信息按昵称, 用户名, 邮箱, 用户组, 配额排列, 配额显示在账户信息卡中; 昵称标签, 输入框和保存按钮保持同行; 昵称与密码输入限宽.
-- 桌面侧栏占位宽度必须与固定侧栏共用 `DRAWER_WIDTH`; 侧栏标题行在定高容器内绘制下边框, 与顶栏下边框共线.
+- 仪表盘账户信息按姓名, 邮箱, 用户组, 上传并发排列, 不显示默认策略; 上传并发取可用策略接口返回的用户组并发上限; 页面标题下不显示说明文字.
+- 个人设置的两步验证状态徽标与卡片标题同行, 启用状态使用成功色, 未启用使用描边徽标.
+- 左侧导航使用 Kumo `Sidebar.Provider` / `Sidebar`; 展开宽度 240px, 收起栏宽 57px; 折叠按钮位于 `Sidebar.Footer` 左下角, 移动端入口位于顶栏; 收起时支持鼠标悬停临时展开, 悬停展开层位于顶栏之上, 品牌区只显示 `logo.svg`, 不显示文字与搜索框; 折叠与悬停展开时 logo, 导航图标与底部按钮图标位置保持不变; 侧栏固定铺满视口, 仅右侧主内容区域独立纵向滚动, 页面整体不随内容滚动; 顶栏与侧栏头部的下边框共线.
 - 站点图标统一使用 `web/public/logo.svg`, 无损栅格为 `logo.png`, 质量 95 的 WebP 为 `logo.webp`; `web/index.html` 通过 `/logo.svg` 声明 favicon, 桌面客户端应用图标复用同一源文件.
 - 前端验证顺序: `npm run typecheck` -> `npm run lint` -> `npm run format:check` -> `npm run build`.
 

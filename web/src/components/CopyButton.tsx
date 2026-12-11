@@ -1,18 +1,11 @@
 import { useState } from 'react';
 import type { ComponentProps } from 'react';
-import { Check, ChevronDown, Copy } from 'lucide-react';
+import { Check, Copy } from 'lucide-react';
 import { toast } from '../lib/toast';
 import { useTranslation } from 'react-i18next';
 import { Button } from './ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from './ui/dropdown-menu';
-import { copyText, renderCopyText } from '../utils/clipboard';
-import type { CopyFormat } from '../utils/clipboard';
+import { copyText } from '../utils/clipboard';
 
 type ButtonProps = ComponentProps<typeof Button>;
 
@@ -65,56 +58,5 @@ export function CopyButton({
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
-  );
-}
-
-const COPY_FORMATS: CopyFormat[] = ['direct', 'markdown', 'html'];
-
-interface CopyFormatMenuProps extends Omit<ButtonProps, 'onClick' | 'children'> {
-  url: string;
-  filename?: string;
-  label?: string;
-}
-
-/** 复制格式菜单: 直链 / Markdown / HTML (docs/webui.md 第 6 节) */
-export function CopyFormatMenu({
-  url,
-  filename,
-  label,
-  size = 'sm',
-  variant = 'outline',
-  ...rest
-}: CopyFormatMenuProps) {
-  const { t } = useTranslation();
-
-  const copy = async (format: CopyFormat) => {
-    const ok = await copyText(renderCopyText(format, { url, filename }));
-    if (ok) toast.success(t('common.action.copied'));
-    else toast.error(t('common.action.copyFailed'));
-  };
-
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button type="button" size={size} variant={variant} {...rest}>
-          <Copy className="size-4" />
-          {label ?? t('common.action.copy')}
-          <ChevronDown className="size-4" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        {COPY_FORMATS.map((format) => (
-          <DropdownMenuItem
-            key={format}
-            onClick={() => {
-              void copy(format);
-            }}
-          >
-            <Copy className="size-4" />
-            {t(`common.copyFormat.${format}`)}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
   );
 }

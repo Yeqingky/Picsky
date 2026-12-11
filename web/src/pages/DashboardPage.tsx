@@ -129,7 +129,6 @@ export default function DashboardPage() {
     limit === null ? occupied : isByteQuota ? quotaDetail : `${quotaDetail} - ${occupied}`;
 
   const policies = policiesQuery.data?.items ?? [];
-  const defaultPolicy = policies.find((policy) => policy.id === user.default_policy_id);
   const recent = recentQuery.data?.items ?? [];
 
   // 骨架格数与真实数字格一致, 避免加载完成后跳动 (docs/webui.md 第 3 节)
@@ -176,7 +175,6 @@ export default function DashboardPage() {
     <div>
       <PageHeader
         title={t('dashboard.greeting', { name: user.nickname || user.username })}
-        description={t('dashboard.description')}
         actions={
           <>
             <Button onClick={() => navigate('/upload')}>
@@ -335,8 +333,10 @@ export default function DashboardPage() {
                 </span>
               </InfoRow>
               <InfoRow label={t('dashboard.account.group')}>{user.group.name}</InfoRow>
-              <InfoRow label={t('dashboard.account.policy')}>
-                {defaultPolicy?.name ?? t('dashboard.account.policyUnset')}
+              <InfoRow label={t('dashboard.account.concurrency')}>
+                {policiesQuery.data
+                  ? formatNumber(policiesQuery.data.group.concurrency_limit)
+                  : '-'}
               </InfoRow>
             </CardContent>
           </Card>

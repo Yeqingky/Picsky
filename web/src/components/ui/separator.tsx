@@ -1,27 +1,21 @@
-"use client"
+import { Separator as Kumo } from '@cloudflare/kumo/primitives/separator';
+import type { ComponentProps } from 'react';
+import { cn } from '@/lib/utils';
 
-import * as React from "react"
-import { cn } from "cn"
-import { Separator as SeparatorPrimitive } from "radix-ui"
+interface SeparatorProps extends ComponentProps<typeof Kumo> {
+  orientation?: 'horizontal' | 'vertical';
+}
 
-function Separator({
-  className,
-  orientation = "horizontal",
-  decorative = true,
-  ...props
-}: React.ComponentProps<typeof SeparatorPrimitive.Root>) {
+export function Separator({ className, orientation = 'horizontal', ...props }: SeparatorProps) {
   return (
-    <SeparatorPrimitive.Root
-      data-slot="separator"
-      decorative={decorative}
+    <Kumo
       orientation={orientation}
       className={cn(
-        "shrink-0 bg-border data-horizontal:h-px data-horizontal:w-full data-vertical:w-px data-vertical:self-stretch",
-        className
+        'shrink-0 bg-kumo-line',
+        orientation === 'vertical' ? 'w-px self-stretch' : 'h-px w-full',
+        className,
       )}
       {...props}
     />
-  )
+  );
 }
-
-export { Separator }

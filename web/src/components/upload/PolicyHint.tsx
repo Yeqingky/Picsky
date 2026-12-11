@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Info } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Popover, PopoverAnchor, PopoverContent } from '../ui/popover';
+import { Popover } from '@cloudflare/kumo/components/popover';
 
 /** 存储策略提示: 悬浮或点击信息图标时显示策略配置的提示文字 */
 export function PolicyHint({ text }: { text: string }) {
@@ -52,34 +52,37 @@ export function PolicyHint({ text }: { text: string }) {
     [],
   );
 
+  const anchorRef = useRef<HTMLButtonElement>(null);
+
   return (
-    <Popover open={open} onOpenChange={handleOpenChange}>
-      <PopoverAnchor asChild>
-        <button
-          type="button"
-          className="text-muted-foreground hover:text-foreground inline-flex size-8 shrink-0 items-center justify-center rounded-md"
-          aria-label={t('upload.policy.hintLabel')}
-          aria-expanded={open}
-          onMouseEnter={show}
-          onMouseLeave={scheduleClose}
-          onFocus={show}
-          onBlur={scheduleClose}
-          onClick={togglePinned}
-        >
-          <Info className="size-4" />
-        </button>
-      </PopoverAnchor>
-      <PopoverContent
-        side="bottom"
-        align="end"
-        sideOffset={8}
-        className="w-64 text-sm whitespace-pre-wrap"
+    <>
+      <Popover.Root open={open} onOpenChange={handleOpenChange}>
+        <Popover.Portal>
+          <Popover.Positioner anchor={anchorRef} side="bottom" align="end" sideOffset={8}>
+            <Popover.Popup
+              className="w-64 text-sm whitespace-pre-wrap"
+              onMouseEnter={show}
+              onMouseLeave={scheduleClose}
+            >
+              {text}
+            </Popover.Popup>
+          </Popover.Positioner>
+        </Popover.Portal>
+      </Popover.Root>
+      <button
+        ref={anchorRef}
+        type="button"
+        className="text-muted-foreground hover:text-foreground inline-flex size-8 shrink-0 items-center justify-center rounded-md"
+        aria-label={t('upload.policy.hintLabel')}
+        aria-expanded={open}
         onMouseEnter={show}
         onMouseLeave={scheduleClose}
-        onOpenAutoFocus={(event) => event.preventDefault()}
+        onFocus={show}
+        onBlur={scheduleClose}
+        onClick={togglePinned}
       >
-        {text}
-      </PopoverContent>
-    </Popover>
+        <Info className="size-4" />
+      </button>
+    </>
   );
 }

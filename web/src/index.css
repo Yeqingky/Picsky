@@ -1,7 +1,8 @@
 @import 'tailwindcss';
-@import 'tw-animate-css';
-@import 'shadcn/tailwind.css';
 @import '@fontsource-variable/geist';
+@import '@cloudflare/kumo/styles';
+
+@source '../node_modules/@cloudflare/kumo/dist';
 
 @custom-variant dark (&:is(.dark *));
 
@@ -10,11 +11,6 @@
   --font-sans:
     'Geist Variable', ui-sans-serif, system-ui, 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei',
     sans-serif;
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -49,72 +45,31 @@
 }
 
 :root {
-  --background: #f5f6f8;
-  --foreground: #16181d;
-  --card: #ffffff;
-  --card-foreground: #16181d;
-  --popover: #ffffff;
-  --popover-foreground: #16181d;
-  --primary: #2f6fed;
-  --primary-foreground: #ffffff;
-  --secondary: #eceef3;
-  --secondary-foreground: #16181d;
-  --muted: #eceef3;
-  --muted-foreground: #5a6270;
-  --accent: #e8ebf1;
-  --accent-foreground: #16181d;
-  --destructive: #c62828;
-  --border: #0b12201a;
-  --input: #0b12204d;
-  --ring: #2f6fed;
-  --success: #1f9254;
-  --success-foreground: #ffffff;
-  --warning: #b26a00;
-  --warning-foreground: #ffffff;
-  --info: #0277bd;
-  --info-foreground: #ffffff;
-  --chart-1: #2f6fed;
-  --chart-2: #7c4dff;
-  --chart-3: #1f9254;
-  --chart-4: #b26a00;
-  --chart-5: #0277bd;
-  --radius: 0.625rem;
-  --skeleton: #0b122017;
-  --skeleton-highlight: #ffffffa6;
-}
-
-.dark {
-  --background: #111315;
-  --foreground: #e8eaed;
-  --card: #1a1d20;
-  --card-foreground: #e8eaed;
-  --popover: #1a1d20;
-  --popover-foreground: #e8eaed;
-  --primary: #7ba2ff;
-  --primary-foreground: #101828;
-  --secondary: #26292e;
-  --secondary-foreground: #e8eaed;
-  --muted: #23262b;
-  --muted-foreground: #a5abb6;
-  --accent: #2a2e34;
-  --accent-foreground: #e8eaed;
-  --destructive: #f2686a;
-  --border: #ffffff24;
-  --input: #ffffff4d;
-  --ring: #7ba2ff;
-  --success: #4cc38a;
-  --success-foreground: #101828;
-  --warning: #e0a04a;
-  --warning-foreground: #101828;
-  --info: #4fb3e8;
-  --info-foreground: #101828;
-  --chart-1: #7ba2ff;
-  --chart-2: #b39dff;
-  --chart-3: #4cc38a;
-  --chart-4: #e0a04a;
-  --chart-5: #4fb3e8;
-  --skeleton: #ffffff1f;
-  --skeleton-highlight: #ffffff17;
+  --background: var(--color-kumo-canvas);
+  --foreground: var(--text-color-kumo-default);
+  --card: var(--color-kumo-base);
+  --card-foreground: var(--text-color-kumo-default);
+  --popover: var(--color-kumo-base);
+  --popover-foreground: var(--text-color-kumo-default);
+  --primary: var(--color-kumo-brand);
+  --primary-foreground: var(--color-white, #fff);
+  --secondary: var(--color-kumo-recessed);
+  --secondary-foreground: var(--text-color-kumo-default);
+  --muted: var(--color-kumo-recessed);
+  --muted-foreground: var(--text-color-kumo-subtle);
+  --accent: var(--color-kumo-tint);
+  --accent-foreground: var(--text-color-kumo-default);
+  --destructive: var(--color-kumo-danger);
+  --border: var(--color-kumo-line);
+  --input: var(--color-kumo-line);
+  --ring: var(--color-kumo-focus);
+  --success: var(--color-kumo-success);
+  --success-foreground: var(--color-white, #fff);
+  --warning: var(--color-kumo-warning);
+  --warning-foreground: var(--color-white, #fff);
+  --info: var(--color-kumo-info);
+  --info-foreground: var(--color-white, #fff);
+  --radius: 0.5rem;
 }
 
 @layer base {
@@ -141,75 +96,41 @@
   }
 }
 
-/* 骨架屏扫光 (docs/webui.md 第 3 节): 周期 1.6s, 减少动态时退化为静态底色 */
-@keyframes skeleton-wave {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: translateX(100%);
-  }
+/* 侧栏收起与悬停展开时保持图标位置不变 */
+.app-shell {
+  --sidebar-width: 15rem !important;
+  --main-left: var(--sidebar-width-icon);
 }
 
-@utility skeleton-wave {
-  position: relative;
-  overflow: hidden;
-  background-color: var(--skeleton);
+.app-shell[data-state='expanded'] {
+  --main-left: var(--sidebar-width);
+}
 
-  &::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(90deg, transparent, var(--skeleton-highlight), transparent);
-    animation: skeleton-wave 1.6s infinite;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    &::after {
-      animation: none;
-      content: none;
-    }
+@media (max-width: 767px) {
+  .app-shell {
+    --main-left: 0px;
   }
 }
 
-/* 顶部通知 (sonner): 按类型着色, 颜色全部取自语义令牌.
-   不放进 @layer: sonner 运行时注入的样式无层级, 只有顶层规则才能按更高选择器权重覆盖. */
-.sonner-shell [data-sonner-toast][data-styled='true'] {
-  padding: 10px 14px;
-  border-radius: var(--radius-sm);
-  font-size: 0.875rem;
-  width: var(--width);
+.page-action-bar {
+  left: var(--main-left);
+  transition: left var(--sidebar-animation-duration) var(--sidebar-easing);
 }
 
-.sonner-shell [data-sonner-toast][data-styled='true'] [data-title] {
-  line-height: 1.4;
+.app-shell [data-sidebar='viewport'] {
+  padding-left: 0.5rem !important;
+  padding-right: 0.5rem !important;
 }
 
-.sonner-shell [data-sonner-toast][data-styled='true'][data-type='success'] {
-  background: color-mix(in srgb, var(--success) 10%, var(--popover));
-  border-color: color-mix(in srgb, var(--success) 30%, var(--border));
-  color: var(--success);
+.app-shell [data-sidebar='menu-button'] > div {
+  transform: none !important;
 }
 
-.sonner-shell [data-sonner-toast][data-styled='true'][data-type='info'] {
-  background: color-mix(in srgb, var(--info) 10%, var(--popover));
-  border-color: color-mix(in srgb, var(--info) 30%, var(--border));
-  color: var(--info);
+.app-shell [data-sidebar='footer'] {
+  padding-left: 0.6875rem !important;
+  padding-right: 0.6875rem !important;
 }
 
-.sonner-shell [data-sonner-toast][data-styled='true'][data-type='warning'] {
-  background: color-mix(in srgb, var(--warning) 10%, var(--popover));
-  border-color: color-mix(in srgb, var(--warning) 30%, var(--border));
-  color: var(--warning);
-}
-
-.sonner-shell [data-sonner-toast][data-styled='true'][data-type='error'] {
-  background: color-mix(in srgb, var(--destructive) 10%, var(--popover));
-  border-color: color-mix(in srgb, var(--destructive) 30%, var(--border));
-  color: var(--destructive);
-}
-
-/* 图标继承同类型文字色 */
-.sonner-shell [data-sonner-toast][data-styled='true'] [data-icon] {
-  color: inherit;
+.app-shell [data-sidebar='sidebar'][data-state='collapsed'] [data-sidebar='menu-button'] > div {
+  transform: translateX(3px) !important;
 }

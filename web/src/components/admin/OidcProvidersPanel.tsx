@@ -21,7 +21,7 @@ import { EmptyState, ErrorState } from '../../components/States';
 import { SkeletonSurface } from '../../components/skeletons';
 import { Alert, AlertDescription } from '../../components/ui/alert';
 import { Button } from '../../components/ui/button';
-import { Collapsible, CollapsibleContent } from '../../components/ui/collapsible';
+import { Collapsible } from '@cloudflare/kumo/components/collapsible';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../components/ui/dialog';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
@@ -333,7 +333,7 @@ function ProviderEditor({
   const { t } = useTranslation();
   const isNew = provider === null;
   return (
-    <Collapsible open={isNew ? true : open}>
+    <Collapsible.Root open={isNew ? true : open}>
       <div className="border-border rounded-xl border">
         <div
           className={cn(
@@ -402,7 +402,7 @@ function ProviderEditor({
             </>
           )}
         </div>
-        <CollapsibleContent className="border-border border-t p-4">
+        <Collapsible.Panel className="border-border border-t p-4">
           <ProviderForm
             provider={provider}
             allocation={allocation}
@@ -410,9 +410,9 @@ function ProviderEditor({
             groupsError={groupsError}
             onSaved={onSaved}
           />
-        </CollapsibleContent>
+        </Collapsible.Panel>
       </div>
-    </Collapsible>
+    </Collapsible.Root>
   );
 }
 

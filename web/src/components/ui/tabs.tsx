@@ -1,107 +1,76 @@
-"use client"
+import { Children, isValidElement, useState } from 'react';
+import type { ReactElement, ReactNode } from 'react';
+import { Tabs as Kumo } from '@cloudflare/kumo/components/tabs';
+import { cn } from '@/lib/utils';
 
-import * as React from "react"
-import { cva, type VariantProps } from "class-variance-authority"
-import { cn } from "cn"
-import { Tabs as TabsPrimitive } from "radix-ui"
+function isElementType(node: ReactNode, type: unknown): node is ReactElement<Record<string, unknown>> {
+  return isValidElement(node) && node.type === type;
+}
 
-function Tabs({
-  className,
-  orientation = "horizontal",
-  ...props
-}: React.ComponentProps<typeof TabsPrimitive.Root>) {
+interface TabsProps {
+  value?: string;
+  defaultValue?: string;
+  onValueChange?: (value: string) => void;
+  className?: string;
+  children?: ReactNode;
+}
+
+export function Tabs({ value, defaultValue, onValueChange, className, children }: TabsProps) {
+  const elements = Children.toArray(children);
+  const list = elements.find((element) => isElementType(element, TabsList));
+  const triggers = list
+    ? Children.toArray(list.props.children as ReactNode).filter((element) =>
+        isElementType(element, TabsTrigger),
+      )
+    : [];
+  const panels = elements.filter((element) => isElementType(element, TabsContent));
+  const fallback = triggers[0]?.props.value as string | undefined;
+  const [internal, setInternal] = useState<string | undefined>(defaultValue ?? fallback);
+  const active = value ?? internal;
+  const activePanel = panels.find((panel) => panel.props.value === active);
+
+  const handleValueChange = (next: string) => {
+    if (value === undefined) setInternal(next);
+    onValueChange?.(next);
+  };
+
   return (
-    <TabsPrimitive.Root
-      data-slot="tabs"
-      data-orientation={orientation}
-      className={cn(
-        "group/tabs flex gap-2 data-horizontal:flex-col",
-        className
+    <div className={cn('flex flex-col gap-2', className)}>
+      <Kumo
+        className="w-fit max-w-full"
+        tabs={triggers.map((trigger) => ({
+          value: trigger.props.value as string,
+          label: trigger.props.children as ReactNode,
+          className: trigger.props.className as string | undefined,
+        }))}
+        value={active ?? ''}
+        onValueChange={handleValueChange}
+        variant="segmented"
+        size="sm"
+      />
+      {activePanel && (
+        <div className={activePanel.props.className as string | undefined}>
+          {activePanel.props.children as ReactNode}
+        </div>
       )}
-      {...props}
-    />
-  )
+    </div>
+  );
 }
 
-const tabsListVariants = cva(
-  "group/tabs-list inline-flex w-fit items-center justify-center rounded-lg p-[3px] text-muted-foreground group-data-horizontal/tabs:h-8 group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col data-[variant=line]:rounded-none",
-  {
-    variants: {
-      variant: {
-        default: "bg-muted",
-        line: "gap-1 bg-transparent",
-      },
-    },
-    defaultVariants: {
-      variant: "default",
-    },
-  }
-)
-
-function TabsList({
-  className,
-  variant = "default",
-  ...props
-}: React.ComponentProps<typeof TabsPrimitive.List> &
-  VariantProps<typeof tabsListVariants>) {
-  return (
-    <TabsPrimitive.List
-      data-slot="tabs-list"
-      data-variant={variant}
-      className={cn(tabsListVariants({ variant }), className)}
-      {...props}
-    />
-  )
+export function TabsList({ children }: { children?: ReactNode }) {
+  return <>{children}</>;
 }
 
-function TabsTrigger({
-  className,
-  onPointerDown,
-  onKeyDown,
-  onBlur,
-  ...props
-}: React.ComponentProps<typeof TabsPrimitive.Trigger>) {
-  return (
-    <TabsPrimitive.Trigger
-      data-slot="tabs-trigger"
-      className={cn(
-        "relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent px-1.5 py-0.5 text-sm font-medium whitespace-nowrap text-foreground/60 transition-all group-data-vertical/tabs:w-full group-data-vertical/tabs:justify-start hover:text-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-1 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 has-data-[icon=inline-end]:pr-1 has-data-[icon=inline-start]:pl-1 dark:text-muted-foreground dark:hover:text-foreground group-data-[variant=default]/tabs-list:data-active:shadow-sm group-data-[variant=line]/tabs-list:data-active:shadow-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-        "group-data-[variant=line]/tabs-list:bg-transparent group-data-[variant=line]/tabs-list:data-active:bg-transparent dark:group-data-[variant=line]/tabs-list:data-active:border-transparent dark:group-data-[variant=line]/tabs-list:data-active:bg-transparent",
-        "data-active:bg-background data-active:text-foreground dark:data-active:border-input dark:data-active:bg-input/30 dark:data-active:text-foreground",
-        "after:absolute after:bg-foreground after:opacity-0 after:transition-opacity group-data-horizontal/tabs:after:inset-x-0 group-data-horizontal/tabs:after:bottom-[-5px] group-data-horizontal/tabs:after:h-0.5 group-data-vertical/tabs:after:inset-y-0 group-data-vertical/tabs:after:-right-1 group-data-vertical/tabs:after:w-0.5 group-data-[variant=line]/tabs-list:data-active:after:opacity-100",
-        "data-[pointer-focus=true]:focus-visible:border-transparent data-[pointer-focus=true]:focus-visible:ring-0 data-[pointer-focus=true]:focus-visible:outline-none",
-        className
-      )}
-      onPointerDown={(event) => {
-        // Radix 在 pointerdown 中主动 focus; 刷新后首次指针点击会误判为 focus-visible.
-        // 仅指针操作隐藏焦点环, 键盘导航仍由 onKeyDown 清除标记后保留焦点环.
-        event.currentTarget.setAttribute("data-pointer-focus", "true")
-        onPointerDown?.(event)
-      }}
-      onKeyDown={(event) => {
-        event.currentTarget.removeAttribute("data-pointer-focus")
-        onKeyDown?.(event)
-      }}
-      onBlur={(event) => {
-        event.currentTarget.removeAttribute("data-pointer-focus")
-        onBlur?.(event)
-      }}
-      {...props}
-    />
-  )
+export function TabsTrigger({ children }: { value: string; children?: ReactNode }) {
+  return <>{children}</>;
 }
 
-function TabsContent({
-  className,
-  ...props
-}: React.ComponentProps<typeof TabsPrimitive.Content>) {
-  return (
-    <TabsPrimitive.Content
-      data-slot="tabs-content"
-      className={cn("flex-1 text-sm outline-none", className)}
-      {...props}
-    />
-  )
+export function TabsContent({
+  children,
+}: {
+  value: string;
+  className?: string;
+  children?: ReactNode;
+}) {
+  return <>{children}</>;
 }
-
-export { Tabs, TabsList, TabsTrigger, TabsContent, tabsListVariants }

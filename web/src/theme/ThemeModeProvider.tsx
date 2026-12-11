@@ -32,6 +32,7 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle('dark', resolvedMode === 'dark');
+    root.setAttribute('data-mode', resolvedMode);
     root.style.colorScheme = resolvedMode;
   }, [resolvedMode]);
 

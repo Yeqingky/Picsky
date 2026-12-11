@@ -1,16 +1,7 @@
-import * as React from 'react';
-import { cn } from 'cn';
+import type { ComponentProps } from 'react';
+import { cn } from '@/lib/utils';
 
-/** 骨架屏基元: 扫光动画与主题色见 src/index.css 的 skeleton-wave */
-function Skeleton({ className, ...props }: React.ComponentProps<'div'>) {
-  return (
-    <div
-      data-slot="skeleton"
-      aria-busy="true"
-      className={cn('skeleton-wave rounded-sm', className)}
-      {...props}
-    />
-  );
+/** 骨架屏基元: 使用 Kumo 的 skeleton-line 扫光样式 */
+export function Skeleton({ className, ...props }: ComponentProps<'div'>) {
+  return <div className={cn('skeleton-line', className)} {...props} />;
 }
-
-export { Skeleton };

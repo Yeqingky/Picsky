@@ -1,168 +1,95 @@
-"use client"
+import { isValidElement } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
+import { Dialog as KumoDialog } from '@cloudflare/kumo/components/dialog';
+import { XIcon } from '@phosphor-icons/react';
+import { cn } from '@/lib/utils';
+import { Button } from './button';
 
-import * as React from "react"
-import { cn } from "cn"
-import { Dialog as DialogPrimitive } from "radix-ui"
+type DialogProps = ComponentProps<typeof KumoDialog.Root>;
 
-import { Button } from "@/components/ui/button"
-import { XIcon } from "lucide-react"
-
-function Dialog({
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Root>) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />
+export function Dialog(props: DialogProps) {
+  return <KumoDialog.Root {...props} />;
 }
 
-function DialogTrigger({
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Trigger>) {
-  return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />
+interface DialogContentProps {
+  className?: string;
+  children?: ReactNode;
+  showCloseButton?: boolean;
+  'aria-describedby'?: string;
 }
 
-function DialogPortal({
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Portal>) {
-  return <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />
-}
-
-function DialogClose({
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Close>) {
-  return <DialogPrimitive.Close data-slot="dialog-close" {...props} />
-}
-
-function DialogOverlay({
-  className,
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Overlay>) {
+export function DialogContent({ className, children, showCloseButton = true }: DialogContentProps) {
   return (
-    <DialogPrimitive.Overlay
-      data-slot="dialog-overlay"
-      className={cn(
-        "fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
-        className
-      )}
-      {...props}
-    />
-  )
-}
-
-function DialogContent({
-  className,
-  children,
-  showCloseButton = true,
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content> & {
-  showCloseButton?: boolean
-}) {
-  return (
-    <DialogPortal>
-      <DialogOverlay />
-      <DialogPrimitive.Content
-        data-slot="dialog-content"
-        className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto overscroll-contain rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
-          className
-        )}
-        {...props}
-      >
-        {children}
-        {showCloseButton && (
-          <DialogPrimitive.Close data-slot="dialog-close" asChild>
+    <KumoDialog className={cn('p-4', className)}>
+      {children}
+      {showCloseButton && (
+        <KumoDialog.Close
+          render={(props) => (
             <Button
+              {...props}
+              type="button"
               variant="ghost"
-              className="absolute top-2 right-2"
               size="icon-sm"
+              aria-label="Close"
+              className="absolute top-2 right-2"
             >
-              <XIcon
-              />
-              <span className="sr-only">Close</span>
+              <XIcon className="size-4" />
             </Button>
-          </DialogPrimitive.Close>
-        )}
-      </DialogPrimitive.Content>
-    </DialogPortal>
-  )
+          )}
+        />
+      )}
+    </KumoDialog>
+  );
 }
 
-function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="dialog-header"
-      className={cn("flex flex-col gap-2", className)}
-      {...props}
-    />
-  )
+export function DialogHeader({ className, ...props }: ComponentProps<'div'>) {
+  return <div className={cn('flex flex-col gap-2', className)} {...props} />;
 }
 
-function DialogFooter({
+export function DialogFooter({
   className,
   showCloseButton = false,
   children,
   ...props
-}: React.ComponentProps<"div"> & {
-  showCloseButton?: boolean
-}) {
+}: ComponentProps<'div'> & { showCloseButton?: boolean }) {
   return (
     <div
-      data-slot="dialog-footer"
-      className={cn(
-        "-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end",
-        className
-      )}
+      className={cn('mt-2 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end', className)}
       {...props}
     >
       {children}
       {showCloseButton && (
-        <DialogPrimitive.Close asChild>
-          <Button variant="outline">Close</Button>
-        </DialogPrimitive.Close>
+        <KumoDialog.Close render={(closeProps) => <Button {...closeProps} variant="outline" />} />
       )}
     </div>
-  )
+  );
 }
 
-function DialogTitle({
+export function DialogTitle({ className, ...props }: ComponentProps<typeof KumoDialog.Title>) {
+  return <KumoDialog.Title className={cn('font-heading text-base font-medium', className)} {...props} />;
+}
+
+export function DialogDescription({
   className,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Title>) {
-  return (
-    <DialogPrimitive.Title
-      data-slot="dialog-title"
-      className={cn(
-        "font-heading text-base leading-none font-medium",
-        className
-      )}
-      {...props}
-    />
-  )
+}: ComponentProps<typeof KumoDialog.Description>) {
+  return <KumoDialog.Description className={cn('text-sm text-kumo-subtle', className)} {...props} />;
 }
 
-function DialogDescription({
-  className,
+export function DialogTrigger({
+  asChild,
+  children,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Description>) {
-  return (
-    <DialogPrimitive.Description
-      data-slot="dialog-description"
-      className={cn(
-        "text-sm text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
-        className
-      )}
-      {...props}
-    />
-  )
+}: ComponentProps<typeof KumoDialog.Trigger> & { asChild?: boolean }) {
+  if (asChild && isValidElement(children)) return <KumoDialog.Trigger {...props} render={children} />;
+  return <KumoDialog.Trigger {...props}>{children}</KumoDialog.Trigger>;
 }
 
-export {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogOverlay,
-  DialogPortal,
-  DialogTitle,
-  DialogTrigger,
+export function DialogClose({
+  asChild,
+  children,
+  ...props
+}: ComponentProps<typeof KumoDialog.Close> & { asChild?: boolean }) {
+  if (asChild && isValidElement(children)) return <KumoDialog.Close {...props} render={children} />;
+  return <KumoDialog.Close {...props}>{children}</KumoDialog.Close>;
 }

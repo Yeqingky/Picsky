@@ -52,7 +52,7 @@ export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): voi
   unauthorizedHandler = handler;
 }
 
-/** 由应用挂载 (sonner) */
+/** 由应用挂载 (Kumo Toasty) */
 export function setErrorNotifier(notifier: ErrorNotifier | null): void {
   errorNotifier = notifier;
 }

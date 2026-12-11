@@ -26,7 +26,7 @@ import {
 } from '../components/ui/dialog';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
-import { RadioGroup, RadioGroupItem } from '../components/ui/radio-group';
+import { Radio } from '@cloudflare/kumo/components/radio';
 import { Skeleton } from '../components/ui/skeleton';
 import { useAuth } from '../hooks/useAuth';
 import { useSiteInfo } from '../hooks/useSite';
@@ -42,11 +42,22 @@ interface PasswordFieldErrors {
   confirmPassword?: string;
 }
 
-function SectionCard({ title, children }: { title: string; children: ReactNode }) {
+function SectionCard({
+  title,
+  titleAddon,
+  children,
+}: {
+  title: string;
+  titleAddon?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{title}</CardTitle>
+        <div className="flex min-w-0 items-center gap-2">
+          <CardTitle>{title}</CardTitle>
+          {titleAddon}
+        </div>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">{children}</CardContent>
     </Card>
@@ -449,19 +460,19 @@ export default function ProfilePage() {
           </div>
         </SectionCard>
 
-        <SectionCard title={t('account.profile.totpSection')}>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-muted-foreground text-sm">
-              {t('account.profile.totpDescription')}
-            </span>
-            {user.totp_enabled ? (
+        <SectionCard
+          title={t('account.profile.totpSection')}
+          titleAddon={
+            user.totp_enabled ? (
               <Badge className="border-transparent bg-success/10 text-success">
                 {t('account.profile.totpEnabled')}
               </Badge>
             ) : (
               <Badge variant="outline">{t('account.profile.totpDisabled')}</Badge>
-            )}
-          </div>
+            )
+          }
+        >
+          <p className="text-muted-foreground text-sm">{t('account.profile.totpDescription')}</p>
 
           {totpError && !totpSetupData && (
             <Alert variant="destructive">
@@ -556,19 +567,16 @@ export default function ProfilePage() {
 
         <SectionCard title={t('account.profile.preferencesSection')}>
           <div className="flex flex-col gap-2">
-            <span className="text-sm font-medium">{t('account.profile.theme')}</span>
-            <RadioGroup
+            <Radio.Group
+              legend={t('account.profile.theme')}
+              orientation="horizontal"
               value={mode}
               onValueChange={(value) => setMode(value as ThemeMode)}
-              className="flex flex-row flex-wrap gap-4"
             >
               {THEME_MODES.map((value) => (
-                <label key={value} className="flex items-center gap-2 text-sm">
-                  <RadioGroupItem value={value} />
-                  {t(`common.theme.${value}`)}
-                </label>
+                <Radio.Item key={value} value={value} label={t(`common.theme.${value}`)} />
               ))}
-            </RadioGroup>
+            </Radio.Group>
           </div>
           <div className="flex flex-col gap-1">
             <span className="text-sm font-medium">{t('account.profile.language')}</span>

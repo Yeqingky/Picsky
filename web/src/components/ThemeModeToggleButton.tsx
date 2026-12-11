@@ -1,7 +1,7 @@
-import { Monitor, Moon, Sun } from 'lucide-react';
+import { MonitorIcon, MoonIcon, SunIcon } from '@phosphor-icons/react';
+import { Button } from '@cloudflare/kumo/components/button';
+import { Tooltip } from '@cloudflare/kumo/components/tooltip';
 import { useTranslation } from 'react-i18next';
-import { Button } from './ui/button';
-import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
 import { useThemeMode } from '../theme/ThemeModeProvider';
 import type { ThemeMode } from '../theme';
 
@@ -25,29 +25,28 @@ export function ThemeModeToggleButton() {
 
   const icon =
     mode === 'light' ? (
-      <Sun className="size-4" />
+      <SunIcon className="size-4" />
     ) : mode === 'dark' ? (
-      <Moon className="size-4" />
+      <MoonIcon className="size-4" />
     ) : (
-      <Monitor className="size-4" />
+      <MonitorIcon className="size-4" />
     );
 
   const label = `${t('common.theme.label')}: ${t(MODE_LABEL_KEY[mode])}`;
 
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
+    <Tooltip
+      content={label}
+      render={
         <Button
           type="button"
           variant="ghost"
-          size="icon"
+          shape="square"
           aria-label={label}
+          icon={icon}
           onClick={() => setMode(NEXT_MODE[mode])}
-        >
-          {icon}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
+        />
+      }
+    />
   );
 }

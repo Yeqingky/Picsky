@@ -671,12 +671,9 @@ export default function AdminSettingsPage() {
       )}
 
       <Tabs value={tab} onValueChange={handleTabChange} className="flex-col gap-0">
-        <TabsList
-          variant="line"
-          className="group-data-horizontal/tabs:h-auto border-border w-full flex-wrap justify-start rounded-none border-b p-0 pb-[5px]"
-        >
+        <TabsList>
           {SETTING_TABS.map((item) => (
-            <TabsTrigger key={item.id} value={item.id} className="h-9 flex-none gap-2 px-3">
+            <TabsTrigger key={item.id} value={item.id}>
               {item.icon}
               {t(`adminSystem.settings.group.${item.labelKey}`)}
             </TabsTrigger>

@@ -1,7 +1,6 @@
 /** 仪表盘 (/) 文案: 个人概览, 只聚合已有接口数据 */
 export const dashboard = {
   greeting: '你好, {{name}}',
-  description: '图片, 外链与账号状态, 都在这里.',
   uploadNow: '立刻上传',
   galleryShortcut: '图片 {{total}}',
   usage: {
@@ -38,8 +37,7 @@ export const dashboard = {
     name: '姓名',
     email: '邮箱',
     group: '用户组',
-    policy: '默认策略',
-    policyUnset: '未设置',
+    concurrency: '上传并发',
     profile: '个人资料',
   },
 };

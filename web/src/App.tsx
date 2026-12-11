@@ -1,13 +1,22 @@
+import { forwardRef } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { RouterProvider } from 'react-router';
+import { Link as RouterLink, RouterProvider } from 'react-router';
+import { LinkProvider } from '@cloudflare/kumo';
+import { Toasty } from '@cloudflare/kumo/components/toast';
+import type { LinkComponentProps } from '@cloudflare/kumo';
 import 'dayjs/locale/zh-cn';
 import { AppThemeProvider } from './theme/ThemeModeProvider';
 import { ConfirmProvider } from './components/ConfirmDialog';
-import { Toaster } from './components/ui/sonner';
 import { TooltipProvider } from './components/ui/tooltip';
 import { AuthProvider } from './hooks/useAuth';
 import { router } from './router';
 import { ApiError as ApiErrorClass } from './api/client';
+import { toastManager } from './lib/toast';
+
+const AppLink = forwardRef<HTMLAnchorElement, LinkComponentProps>(({ href, to, ...rest }, ref) => (
+  <RouterLink ref={ref} to={href ?? to ?? ''} {...rest} />
+));
+AppLink.displayName = 'AppLink';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -27,17 +36,20 @@ const queryClient = new QueryClient({
 
 export default function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <AppThemeProvider>
-        <TooltipProvider delayDuration={200}>
-          <ConfirmProvider>
-            <AuthProvider>
-              <RouterProvider router={router} />
-            </AuthProvider>
-          </ConfirmProvider>
-          <Toaster />
-        </TooltipProvider>
-      </AppThemeProvider>
-    </QueryClientProvider>
+    <Toasty toastManager={toastManager}>
+      <QueryClientProvider client={queryClient}>
+        <AppThemeProvider>
+          <TooltipProvider delayDuration={200}>
+            <ConfirmProvider>
+              <AuthProvider>
+                <LinkProvider component={AppLink}>
+                  <RouterProvider router={router} />
+                </LinkProvider>
+              </AuthProvider>
+            </ConfirmProvider>
+          </TooltipProvider>
+        </AppThemeProvider>
+      </QueryClientProvider>
+    </Toasty>
   );
 }

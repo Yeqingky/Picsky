@@ -4,14 +4,14 @@ import { useTranslation } from 'react-i18next';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
 import { zhCN } from 'date-fns/locale';
-import type { Matcher } from 'react-day-picker';
+import type { DateMatcher } from './DatePicker.types';
 import { CalendarIcon, X } from 'lucide-react';
+import { DatePicker as KumoDatePicker } from '@cloudflare/kumo/components/date-picker';
+import { Popover } from '@cloudflare/kumo/components/popover';
 import { cn } from '../lib/utils';
 import { Button } from './ui/button';
-import { Calendar } from './ui/calendar';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
-import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
 
 export interface DatePickerProps {
   value: Dayjs | null;
@@ -52,7 +52,7 @@ function PickerBase({
   const [open, setOpen] = useState(false);
   const displayFormat = format ?? DEFAULT_FORMAT[mode];
 
-  const disabledDays: Matcher[] = [];
+  const disabledDays: DateMatcher[] = [];
   if (minDate) disabledDays.push({ before: minDate.toDate() });
   if (maxDate) disabledDays.push({ after: maxDate.toDate() });
 
@@ -87,63 +87,70 @@ function PickerBase({
     <div className={cn('flex flex-col gap-1.5', fullWidth && 'w-full', className)}>
       {label !== undefined && <Label htmlFor={id}>{label}</Label>}
       <div className={cn('relative', fullWidth && 'w-full')}>
-        <Popover open={open} onOpenChange={setOpen}>
-          <PopoverTrigger asChild>
-            <Button
-              id={id}
-              type="button"
-              variant="outline"
-              disabled={disabled}
-              aria-label={label}
-              className={cn(
-                'justify-start gap-2 font-normal',
-                fullWidth ? 'w-full' : 'w-40',
-                showClear && 'pr-8',
-                value === null && 'text-muted-foreground',
-              )}
-            >
-              <CalendarIcon className="size-4 shrink-0" />
-              <span className="truncate">
-                {value
-                  ? value.format(displayFormat)
-                  : (placeholder ?? t('common.form.selectPlaceholder'))}
-              </span>
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent align="start" className="w-auto gap-0 p-0">
-            <Calendar
-              mode="single"
-              selected={value?.toDate()}
-              defaultMonth={value?.toDate() ?? minDate?.toDate()}
-              onSelect={setDate}
-              disabled={disabledDays.length > 0 ? disabledDays : undefined}
-              locale={zhCN}
-            />
-            {mode === 'datetime' && (
-              <div className="flex items-center gap-2 border-t p-2">
-                <Input
-                  type="number"
-                  min={0}
-                  max={23}
-                  className="w-16"
-                  value={value ? value.hour() : ''}
-                  onChange={(event) => setTime('hour', event.target.value)}
-                  aria-label={t('common.time.from')}
+        <Popover.Root open={open} onOpenChange={setOpen}>
+          <Popover.Trigger
+            render={
+              <Button
+                id={id}
+                type="button"
+                variant="outline"
+                disabled={disabled}
+                aria-label={label}
+                className={cn(
+                  'justify-start gap-2 font-normal',
+                  fullWidth ? 'w-full' : 'w-40',
+                  showClear && 'pr-8',
+                  value === null && 'text-kumo-placeholder',
+                )}
+              >
+                <CalendarIcon className="size-4 shrink-0" />
+                <span className="truncate">
+                  {value
+                    ? value.format(displayFormat)
+                    : (placeholder ?? t('common.form.selectPlaceholder'))}
+                </span>
+              </Button>
+            }
+          />
+          <Popover.Portal>
+            <Popover.Positioner side="bottom" align="start" sideOffset={4}>
+              <Popover.Popup className="w-auto p-0">
+                <KumoDatePicker
+                  className="p-2"
+                  mode="single"
+                  selected={value?.toDate()}
+                  defaultMonth={value?.toDate() ?? minDate?.toDate()}
+                  onChange={setDate}
+                  disabled={disabledDays.length > 0 ? disabledDays : undefined}
+                  locale={zhCN}
                 />
-                <span className="text-muted-foreground">:</span>
-                <Input
-                  type="number"
-                  min={0}
-                  max={59}
-                  className="w-16"
-                  value={value ? value.minute() : ''}
-                  onChange={(event) => setTime('minute', event.target.value)}
-                  aria-label={t('common.time.to')}
-                />
-              </div>
-            )}
-          </PopoverContent>
-        </Popover>
+                {mode === 'datetime' && (
+                  <div className="flex items-center gap-2 border-t border-kumo-line p-2">
+                    <Input
+                      type="number"
+                      min={0}
+                      max={23}
+                      className="w-16"
+                      value={value ? value.hour() : ''}
+                      onChange={(event) => setTime('hour', event.target.value)}
+                      aria-label={t('common.time.from')}
+                    />
+                    <span className="text-kumo-subtle">:</span>
+                    <Input
+                      type="number"
+                      min={0}
+                      max={59}
+                      className="w-16"
+                      value={value ? value.minute() : ''}
+                      onChange={(event) => setTime('minute', event.target.value)}
+                      aria-label={t('common.time.to')}
+                    />
+                  </div>
+                )}
+              </Popover.Popup>
+            </Popover.Positioner>
+          </Popover.Portal>
+        </Popover.Root>
         {showClear && (
           <Button
             type="button"

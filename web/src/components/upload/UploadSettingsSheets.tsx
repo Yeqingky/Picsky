@@ -1,3 +1,4 @@
+import { Slider } from '@cloudflare/kumo/components/slider';
 import { useEffect } from 'react';
 import { ImageDown, SlidersHorizontal } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
@@ -78,16 +79,17 @@ export function CompressionSettingsButton() {
               <Label htmlFor="upload-compression-quality">{t('upload.compression.quality')}</Label>
               <span className="text-sm tabular-nums">{settings.quality}</span>
             </div>
-            <input
+            <Slider
               id="upload-compression-quality"
-              type="range"
               min={QUALITY_MIN}
               max={QUALITY_MAX}
               step={1}
               value={settings.quality}
               disabled={!settings.compression}
-              className="accent-primary w-full disabled:opacity-50"
-              onChange={(event) => updateUploadSettings({ quality: Number(event.target.value) })}
+              getAriaLabel={() => t('upload.compression.quality')}
+              onValueChange={(value) => {
+                if (typeof value === 'number') updateUploadSettings({ quality: value });
+              }}
             />
             <p className="text-muted-foreground text-xs">
               {t('upload.compression.qualityHint', { min: QUALITY_MIN, max: QUALITY_MAX })}

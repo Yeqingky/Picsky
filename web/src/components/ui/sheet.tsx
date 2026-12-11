@@ -1,147 +1,95 @@
-"use client"
+import { isValidElement } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
+import { Dialog as KumoDialog } from '@cloudflare/kumo/components/dialog';
+import { XIcon } from '@phosphor-icons/react';
+import { cn } from '@/lib/utils';
+import { Button } from './button';
 
-import * as React from "react"
-import { cn } from "cn"
-import { Dialog as SheetPrimitive } from "radix-ui"
+type SheetProps = ComponentProps<typeof KumoDialog.Root>;
 
-import { Button } from "@/components/ui/button"
-import { XIcon } from "lucide-react"
-
-function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
-  return <SheetPrimitive.Root data-slot="sheet" {...props} />
+export function Sheet(props: SheetProps) {
+  return <KumoDialog.Root {...props} />;
 }
 
-function SheetTrigger({
-  ...props
-}: React.ComponentProps<typeof SheetPrimitive.Trigger>) {
-  return <SheetPrimitive.Trigger data-slot="sheet-trigger" {...props} />
+interface SheetContentProps {
+  className?: string;
+  children?: ReactNode;
+  side?: 'top' | 'right' | 'bottom' | 'left';
+  showCloseButton?: boolean;
+  'aria-describedby'?: string;
 }
 
-function SheetClose({
-  ...props
-}: React.ComponentProps<typeof SheetPrimitive.Close>) {
-  return <SheetPrimitive.Close data-slot="sheet-close" {...props} />
-}
+const SIDE_CLASS: Record<NonNullable<SheetContentProps['side']>, string> = {
+  right:
+    '!top-0 !right-0 !bottom-0 !left-auto !h-dvh !max-h-dvh w-[min(100vw,28rem)] max-w-[calc(100vw-2rem)] !translate-x-0 rounded-none border-l border-kumo-line',
+  left: '!top-0 !left-0 !bottom-0 !right-auto !h-dvh !max-h-dvh w-[min(100vw,28rem)] max-w-[calc(100vw-2rem)] !translate-x-0 rounded-none border-r border-kumo-line',
+  top: '!top-0 !right-0 !left-0 !bottom-auto !w-auto !max-w-none !translate-x-0 rounded-none border-b border-kumo-line',
+  bottom:
+    '!bottom-0 !right-0 !left-0 !top-auto !w-auto !max-w-none !translate-x-0 rounded-none border-t border-kumo-line',
+};
 
-function SheetPortal({
-  ...props
-}: React.ComponentProps<typeof SheetPrimitive.Portal>) {
-  return <SheetPrimitive.Portal data-slot="sheet-portal" {...props} />
-}
-
-function SheetOverlay({
-  className,
-  ...props
-}: React.ComponentProps<typeof SheetPrimitive.Overlay>) {
-  return (
-    <SheetPrimitive.Overlay
-      data-slot="sheet-overlay"
-      className={cn(
-        "fixed inset-0 z-50 bg-black/10 duration-100 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
-        className
-      )}
-      {...props}
-    />
-  )
-}
-
-function SheetContent({
+export function SheetContent({
   className,
   children,
-  side = "right",
+  side = 'right',
   showCloseButton = true,
-  ...props
-}: React.ComponentProps<typeof SheetPrimitive.Content> & {
-  side?: "top" | "right" | "bottom" | "left"
-  showCloseButton?: boolean
-}) {
+}: SheetContentProps) {
   return (
-    <SheetPortal>
-      <SheetOverlay />
-      <SheetPrimitive.Content
-        data-slot="sheet-content"
-        data-side={side}
-        className={cn(
-          "fixed z-50 flex flex-col gap-4 bg-popover bg-clip-padding text-sm text-popover-foreground shadow-lg transition duration-200 ease-in-out data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=bottom]:border-t data-[side=left]:inset-y-0 data-[side=left]:left-0 data-[side=left]:h-full data-[side=left]:w-3/4 data-[side=left]:border-r data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:w-3/4 data-[side=right]:border-l data-[side=top]:inset-x-0 data-[side=top]:top-0 data-[side=top]:h-auto data-[side=top]:border-b data-[side=left]:sm:max-w-sm data-[side=right]:sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-[side=bottom]:data-open:slide-in-from-bottom-10 data-[side=left]:data-open:slide-in-from-left-10 data-[side=right]:data-open:slide-in-from-right-10 data-[side=top]:data-open:slide-in-from-top-10 data-closed:animate-out data-closed:fade-out-0 data-[side=bottom]:data-closed:slide-out-to-bottom-10 data-[side=left]:data-closed:slide-out-to-left-10 data-[side=right]:data-closed:slide-out-to-right-10 data-[side=top]:data-closed:slide-out-to-top-10",
-          className
-        )}
-        {...props}
-      >
-        {children}
-        {showCloseButton && (
-          <SheetPrimitive.Close data-slot="sheet-close" asChild>
+    <KumoDialog className={cn('flex flex-col gap-0 p-0', SIDE_CLASS[side], className)}>
+      {children}
+      {showCloseButton && (
+        <KumoDialog.Close
+          render={(props) => (
             <Button
+              {...props}
+              type="button"
               variant="ghost"
-              className="absolute top-3 right-3"
               size="icon-sm"
+              aria-label="Close"
+              className="absolute top-3 right-3"
             >
-              <XIcon
-              />
-              <span className="sr-only">Close</span>
+              <XIcon className="size-4" />
             </Button>
-          </SheetPrimitive.Close>
-        )}
-      </SheetPrimitive.Content>
-    </SheetPortal>
-  )
-}
-
-function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="sheet-header"
-      className={cn("flex flex-col gap-0.5 p-4", className)}
-      {...props}
-    />
-  )
-}
-
-function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="sheet-footer"
-      className={cn("mt-auto flex flex-col gap-2 p-4", className)}
-      {...props}
-    />
-  )
-}
-
-function SheetTitle({
-  className,
-  ...props
-}: React.ComponentProps<typeof SheetPrimitive.Title>) {
-  return (
-    <SheetPrimitive.Title
-      data-slot="sheet-title"
-      className={cn(
-        "font-heading text-base font-medium text-foreground",
-        className
+          )}
+        />
       )}
-      {...props}
-    />
-  )
+    </KumoDialog>
+  );
 }
 
-function SheetDescription({
+export function SheetHeader({ className, ...props }: ComponentProps<'div'>) {
+  return <div className={cn('flex flex-col gap-1 p-4', className)} {...props} />;
+}
+
+export function SheetFooter({ className, ...props }: ComponentProps<'div'>) {
+  return <div className={cn('mt-auto flex flex-col gap-2 p-4', className)} {...props} />;
+}
+
+export function SheetTitle({ className, ...props }: ComponentProps<typeof KumoDialog.Title>) {
+  return <KumoDialog.Title className={cn('font-heading text-base font-medium', className)} {...props} />;
+}
+
+export function SheetDescription({
   className,
   ...props
-}: React.ComponentProps<typeof SheetPrimitive.Description>) {
-  return (
-    <SheetPrimitive.Description
-      data-slot="sheet-description"
-      className={cn("text-sm text-muted-foreground", className)}
-      {...props}
-    />
-  )
+}: ComponentProps<typeof KumoDialog.Description>) {
+  return <KumoDialog.Description className={cn('text-sm text-kumo-subtle', className)} {...props} />;
 }
 
-export {
-  Sheet,
-  SheetTrigger,
-  SheetClose,
-  SheetContent,
-  SheetHeader,
-  SheetFooter,
-  SheetTitle,
-  SheetDescription,
+export function SheetTrigger({
+  asChild,
+  children,
+  ...props
+}: ComponentProps<typeof KumoDialog.Trigger> & { asChild?: boolean }) {
+  if (asChild && isValidElement(children)) return <KumoDialog.Trigger {...props} render={children} />;
+  return <KumoDialog.Trigger {...props}>{children}</KumoDialog.Trigger>;
+}
+
+export function SheetClose({
+  asChild,
+  children,
+  ...props
+}: ComponentProps<typeof KumoDialog.Close> & { asChild?: boolean }) {
+  if (asChild && isValidElement(children)) return <KumoDialog.Close {...props} render={children} />;
+  return <KumoDialog.Close {...props}>{children}</KumoDialog.Close>;
 }

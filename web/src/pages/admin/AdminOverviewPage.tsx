@@ -1,34 +1,46 @@
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Bar, BarChart, CartesianGrid, Pie, PieChart, XAxis, YAxis } from 'recharts';
+import * as echarts from 'echarts/core';
+import type * as ECharts from 'echarts';
+import { BarChart, PieChart } from 'echarts/charts';
+import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components';
+import { CanvasRenderer } from 'echarts/renderers';
+import { Chart, ChartPalette } from '@cloudflare/kumo/components/chart';
+import type { KumoChartOption } from '@cloudflare/kumo/components/chart';
 import { adminStatsApi } from '../../api';
+import { useThemeMode } from '../../theme/ThemeModeProvider';
 import { PageHeader } from '../../components/PageHeader';
 import { EmptyState, ErrorState } from '../../components/States';
 import { ChartSkeleton, NumberCardsSkeleton } from '../../components/skeletons';
 import { Card, CardContent } from '../../components/ui/card';
-import {
-  ChartContainer,
-  ChartLegend,
-  ChartLegendContent,
-  ChartTooltip,
-  ChartTooltipContent,
-} from '../../components/ui/chart';
-import type { ChartConfig } from '../../components/ui/chart';
 import { formatBytes, formatNumber } from '../../utils/format';
 
-const CHART_HEIGHT = 280;
+echarts.use([BarChart, PieChart, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer]);
+const echartsRuntime = echarts as unknown as typeof ECharts;
 
-/** 图表调色板: 统一使用设计令牌, 依次取用 (超出则循环) */
-const CHART_COLORS = [
-  'var(--chart-1)',
-  'var(--chart-2)',
-  'var(--chart-3)',
-  'var(--chart-4)',
-  'var(--chart-5)',
-] as const;
+const CHART_HEIGHT = 280;
+const KUMO_CATEGORICAL_COLORS = 6;
+const POLICY_EXTRA_LIGHT_COLORS = [
+  '#2E9E6B',
+  '#64748B',
+  '#0E9BB8',
+  '#B8436A',
+  '#94A32E',
+  '#8B5E3C',
+];
+const POLICY_EXTRA_DARK_COLORS = ['#57C68F', '#94A3B8', '#3BB7D2', '#E07C9E', '#B4C24E', '#C08A6E'];
+
+/** 优先使用 Kumo 分类色板, 策略数量超过其色数后使用扩展色板, 避免扇区颜色重复 */
+function policyColor(index: number, isDark: boolean): string {
+  if (index < KUMO_CATEGORICAL_COLORS) return ChartPalette.categorical(index, isDark);
+  const extras = isDark ? POLICY_EXTRA_DARK_COLORS : POLICY_EXTRA_LIGHT_COLORS;
+  return extras[(index - KUMO_CATEGORICAL_COLORS) % extras.length];
+}
 
 export default function AdminOverviewPage() {
   const { t } = useTranslation();
+  const { resolvedMode } = useThemeMode();
+  const isDark = resolvedMode === 'dark';
   const statsQuery = useQuery({
     queryKey: ['admin', 'stats'],
     queryFn: () => adminStatsApi.get(),
@@ -79,33 +91,58 @@ export default function AdminOverviewPage() {
     { label: t('admin.overview.card.todayUploads'), value: formatNumber(stats.today_uploads) },
   ];
 
-  /** 按格式分布: 单序列柱状图, 序列名即图例与提示标签 */
-  const formatConfig: ChartConfig = {
-    count: {
-      label: t('admin.overview.byFormat.series'),
-      color: CHART_COLORS[0],
-    },
-  };
-
+  /** 按格式分布: 单序列柱状图 */
   const formatData = stats.by_format.map((item) => ({
     format: item.format,
     count: item.count,
   }));
+  const formatLabel = t('admin.overview.byFormat.series');
+  const formatOption: KumoChartOption = {
+    tooltip: { trigger: 'axis' },
+    legend: { bottom: 0 },
+    grid: { left: 8, right: 16, top: 16, bottom: 48, containLabel: true },
+    xAxis: {
+      type: 'category',
+      data: formatData.map((item) => item.format),
+      axisTick: { show: false },
+      axisLine: { show: false },
+    },
+    yAxis: {
+      type: 'value',
+      minInterval: 1,
+      axisTick: { show: false },
+      axisLine: { show: false },
+      axisLabel: { formatter: (value: number) => formatNumber(value) },
+    },
+    series: [
+      {
+        name: formatLabel,
+        type: 'bar',
+        data: formatData.map((item) => item.count),
+        itemStyle: { color: ChartPalette.categorical(0, isDark) },
+      },
+    ],
+  };
 
-  /** 按策略分布: 环形图, 每个策略一个扇区; key 用策略 ID 保证唯一 */
-  const policyData = stats.by_policy.map((item, index) => ({
-    key: String(item.policy_id),
-    name: item.policy_name,
-    value: item.count,
-    fill: CHART_COLORS[index % CHART_COLORS.length],
-  }));
-
-  const policyConfig: ChartConfig = Object.fromEntries(
-    stats.by_policy.map((item, index) => [
-      String(item.policy_id),
-      { label: item.policy_name, color: CHART_COLORS[index % CHART_COLORS.length] },
-    ]),
-  );
+  /** 按策略分布: 环形图, 每个策略一个扇区 */
+  const policyOption: KumoChartOption = {
+    tooltip: { trigger: 'item' },
+    legend: { bottom: 0 },
+    series: [
+      {
+        type: 'pie',
+        radius: ['42%', '68%'],
+        center: ['50%', '45%'],
+        data: stats.by_policy.map((item, index) => ({
+          name: item.policy_name,
+          value: item.count,
+          itemStyle: { color: policyColor(index, isDark) },
+        })),
+        label: { show: false },
+        labelLine: { show: false },
+      },
+    ],
+  };
 
   return (
     <>
@@ -131,26 +168,13 @@ export default function AdminOverviewPage() {
               {stats.by_format.length === 0 ? (
                 <EmptyState title={t('admin.overview.byFormat.empty')} />
               ) : (
-                <ChartContainer
-                  config={formatConfig}
-                  className="aspect-auto w-full"
-                  style={{ height: CHART_HEIGHT }}
-                >
-                  <BarChart data={formatData}>
-                    <CartesianGrid vertical={false} />
-                    <XAxis dataKey="format" tickLine={false} axisLine={false} tickMargin={8} />
-                    <YAxis
-                      tickLine={false}
-                      axisLine={false}
-                      tickMargin={8}
-                      allowDecimals={false}
-                      tickFormatter={(value: number) => formatNumber(value)}
-                    />
-                    <ChartTooltip content={<ChartTooltipContent />} />
-                    <ChartLegend content={<ChartLegendContent />} />
-                    <Bar dataKey="count" fill="var(--color-count)" />
-                  </BarChart>
-                </ChartContainer>
+                <Chart
+                  echarts={echartsRuntime}
+                  options={formatOption}
+                  height={CHART_HEIGHT}
+                  isDarkMode={isDark}
+                  className="w-full"
+                />
               )}
             </CardContent>
           </Card>
@@ -163,28 +187,13 @@ export default function AdminOverviewPage() {
               {stats.by_policy.length === 0 ? (
                 <EmptyState title={t('admin.overview.byPolicy.empty')} />
               ) : (
-                <ChartContainer
-                  config={policyConfig}
-                  className="aspect-auto w-full"
-                  style={{ height: CHART_HEIGHT }}
-                >
-                  <PieChart>
-                    <ChartTooltip cursor={false} content={<ChartTooltipContent nameKey="key" />} />
-                    <ChartLegend content={<ChartLegendContent nameKey="key" />} />
-                    <Pie
-                      data={policyData}
-                      dataKey="value"
-                      nameKey="key"
-                      innerRadius={48}
-                      label={{
-                        position: 'inside',
-                        // 扇区颜色是中深色, 用背景色文字保证亮/暗两种主题下都可读
-                        fill: 'var(--background)',
-                        formatter: (value) => formatNumber(Number(value)),
-                      }}
-                    />
-                  </PieChart>
-                </ChartContainer>
+                <Chart
+                  echarts={echartsRuntime}
+                  options={policyOption}
+                  height={CHART_HEIGHT}
+                  isDarkMode={isDark}
+                  className="w-full"
+                />
               )}
             </CardContent>
           </Card>

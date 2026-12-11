@@ -30,8 +30,7 @@ import { Alert, AlertDescription } from '../components/ui/alert';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Skeleton } from '../components/ui/skeleton';
-import { Toggle } from '../components/ui/toggle';
-import { ToggleGroup, ToggleGroupItem } from '../components/ui/toggle-group';
+import { Tabs } from '@cloudflare/kumo/components/tabs';
 import { useAuth } from '../hooks/useAuth';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useDelayedLoading } from '../hooks/useDelayedLoading';
@@ -307,33 +306,43 @@ export default function GalleryPage() {
         title={t('gallery.title')}
         actions={
           <>
-            <ToggleGroup
-              type="single"
+            <Tabs
+              variant="segmented"
               size="sm"
               value={view}
-              onValueChange={(next) => {
-                if (next) setView(next as GalleryView);
-              }}
-              aria-label={t('gallery.view.label')}
-            >
-              <ToggleGroupItem value="masonry" aria-label={t('gallery.view.masonry')}>
-                <LayoutGrid className="size-4" />
-              </ToggleGroupItem>
-              <ToggleGroupItem value="list" aria-label={t('gallery.view.list')}>
-                <List className="size-4" />
-              </ToggleGroupItem>
-            </ToggleGroup>
-            <Toggle
+              onValueChange={(next) => setView(next as GalleryView)}
+              tabs={[
+                {
+                  value: 'masonry',
+                  label: (
+                    <>
+                      <LayoutGrid className="size-4" aria-hidden="true" />
+                      <span className="sr-only">{t('gallery.view.masonry')}</span>
+                    </>
+                  ),
+                },
+                {
+                  value: 'list',
+                  label: (
+                    <>
+                      <List className="size-4" aria-hidden="true" />
+                      <span className="sr-only">{t('gallery.view.list')}</span>
+                    </>
+                  ),
+                },
+              ]}
+            />
+            <Button
               size="sm"
-              pressed={selectionMode}
-              onPressedChange={() => {
+              variant={selectionMode ? 'default' : 'outline'}
+              onClick={() => {
                 setSelectionMode((value) => !value);
                 setSelectedIds([]);
               }}
             >
               <Check className="size-4" />
               {selectionMode ? t('gallery.selection.exit') : t('gallery.selection.enter')}
-            </Toggle>
+            </Button>
             {total > 0 && (
               <Badge variant="outline">{t('common.table.total', { count: total })}</Badge>
             )}

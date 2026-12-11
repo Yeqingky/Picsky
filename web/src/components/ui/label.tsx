@@ -1,21 +1,9 @@
-import * as React from "react"
-import { cn } from "cn"
-import { Label as LabelPrimitive } from "radix-ui"
+import { Label as KumoLabel } from '@cloudflare/kumo/components/label';
+import type { ComponentProps } from 'react';
+import { cn } from '@/lib/utils';
 
-function Label({
-  className,
-  ...props
-}: React.ComponentProps<typeof LabelPrimitive.Root>) {
-  return (
-    <LabelPrimitive.Root
-      data-slot="label"
-      className={cn(
-        "flex items-center gap-2 text-sm leading-none font-medium select-none group-data-[disabled=true]:pointer-events-none group-data-[disabled=true]:opacity-50 peer-disabled:cursor-not-allowed peer-disabled:opacity-50",
-        className
-      )}
-      {...props}
-    />
-  )
+type LabelProps = ComponentProps<typeof KumoLabel>;
+
+export function Label({ className, ...props }: LabelProps) {
+  return <KumoLabel className={cn('w-fit', className)} {...props} />;
 }
-
-export { Label }

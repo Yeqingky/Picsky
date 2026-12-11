@@ -1,16 +1,8 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from './ui/alert-dialog';
+import { Dialog } from '@cloudflare/kumo/components/dialog';
+import { Button } from '@cloudflare/kumo/components/button';
 
 export interface ConfirmOptions {
   title?: string;
@@ -53,38 +45,35 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   return (
     <ConfirmContext.Provider value={value}>
       {children}
-      <AlertDialog
+      <Dialog.Root
+        role="alertdialog"
         open={open}
         onOpenChange={(next) => {
           if (!next) settle(false);
         }}
       >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {options.title ??
-                (options.danger ? t('common.confirm.dangerTitle') : t('common.confirm.title'))}
-            </AlertDialogTitle>
-            <AlertDialogDescription asChild>
-              <div>
-                <div>{options.description ?? t('common.confirm.irreversible')}</div>
-                {options.hint && (
-                  <div className="text-muted-foreground mt-1 text-[13px]">{options.hint}</div>
-                )}
-              </div>
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{options.cancelText ?? t('common.action.cancel')}</AlertDialogCancel>
-            <AlertDialogAction
-              variant={options.danger ? 'destructive' : 'default'}
+        <Dialog className="p-4" size="sm">
+          <Dialog.Title className="text-base font-medium">
+            {options.title ??
+              (options.danger ? t('common.confirm.dangerTitle') : t('common.confirm.title'))}
+          </Dialog.Title>
+          <Dialog.Description className="text-sm text-kumo-subtle">
+            {options.description ?? t('common.confirm.irreversible')}
+          </Dialog.Description>
+          {options.hint && <div className="mt-1 text-[13px] text-kumo-subtle">{options.hint}</div>}
+          <div className="mt-4 flex items-center justify-end gap-2">
+            <Button variant="outline" onClick={() => settle(false)}>
+              {options.cancelText ?? t('common.action.cancel')}
+            </Button>
+            <Button
+              variant={options.danger ? 'destructive' : 'primary'}
               onClick={() => settle(true)}
             >
               {options.confirmText ?? t('common.action.confirm')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+            </Button>
+          </div>
+        </Dialog>
+      </Dialog.Root>
     </ConfirmContext.Provider>
   );
 }
