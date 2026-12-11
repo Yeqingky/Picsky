@@ -32,6 +32,7 @@ import (
 	_ "github.com/yeqingky/Picsky/internal/storage/ftp"
 	_ "github.com/yeqingky/Picsky/internal/storage/littlepan"
 	_ "github.com/yeqingky/Picsky/internal/storage/metaso"
+	_ "github.com/yeqingky/Picsky/internal/storage/nodeimage"
 	_ "github.com/yeqingky/Picsky/internal/storage/oneimg"
 	_ "github.com/yeqingky/Picsky/internal/storage/s3"
 	_ "github.com/yeqingky/Picsky/internal/storage/sobot"

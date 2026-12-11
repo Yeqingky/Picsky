@@ -36,6 +36,7 @@ export const adminPolicies = {
     celine: '思琳中国',
     metaso: '秘塔',
     oneimg: '初春图床',
+    nodeimage: 'Nodeimage',
     cloudreve: 'Cloudreve',
     acgfaka: '异次元店铺系统',
     colorful: '彩虹外链网盘',
@@ -76,6 +77,7 @@ export const adminPolicies = {
       celine: '单文件最大 20MB, 仅支持 PNG / JPEG / GIF, 图片会被重编码.',
       metaso: '单文件最大 200MB, 图片会转为 WebP, 最长边超过 2048 px 会等比缩小.',
       oneimg: '图片会由初春图床转码为 WebP; 单文件上限与允许格式以实例配置为准.',
+      nodeimage: '单文件最大 50 MiB; 支持 JPG / JPEG / PNG / GIF / WebP.',
       colorful:
         '公开上传接口无需登录; 单文件上限与允许格式以站点配置为准; 图片优先返回内联查看直链.',
       littlepan:
@@ -149,6 +151,8 @@ export const adminPolicies = {
       oneimgEndpointHint: '初春图床站点地址; 驱动会自动追加 /api/upload/images.',
       oneimgToken: 'API Token',
       oneimgTokenHint: '在初春图床后台的系统设置中生成, 需要开启 API 并具备上传权限.',
+      nodeimageToken: 'Token',
+      nodeimageTokenHint: '在 Nodeimage 获取的 API Key; 仅保存在本服务.',
       s3Endpoint: '服务地址 (Endpoint)',
       s3EndpointPlaceholder: 'https://s3.example.com',
       s3EndpointHint: 'S3 兼容服务地址; 使用 AWS S3 时可留空.',
@@ -343,7 +347,6 @@ export const adminPolicies = {
       running: '测试中...',
       ok: '连接正常, 耗时 {{duration}}',
       failed: '连接测试失败',
-      needSave: '保存策略后才能进行连接测试.',
     },
 
     transfer: {

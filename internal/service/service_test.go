@@ -37,6 +37,7 @@ import (
 	"github.com/yeqingky/Picsky/migrations"
 
 	_ "github.com/yeqingky/Picsky/internal/storage/ftp"
+	_ "github.com/yeqingky/Picsky/internal/storage/nodeimage"
 	_ "github.com/yeqingky/Picsky/internal/storage/webdav"
 )
 
@@ -3053,6 +3054,32 @@ func TestLocalPolicyDistributionImmutableAndDefaultURLSync(t *testing.T) {
 		Config:         map[string]string{"endpoint": "ftp.example.com:21"},
 	}, f.admin, "127.0.0.1", "test-agent"); err != nil {
 		t.Fatalf("FTP 本地分发应允许创建, 实际 %v", err)
+	}
+}
+
+func TestNodeimagePolicyCreate(t *testing.T) {
+	f := newFixture(t)
+	policy, err := f.svc.Policies.Create(service.PolicyInput{
+		Name:           "Nodeimage",
+		Type:           "nodeimage",
+		Distribution:   model.DistributionRemote,
+		Enabled:        new(true),
+		PathTemplate:   "{md5}.{ext}",
+		ConflictPolicy: model.ConflictRename,
+		Secrets:        map[string]string{"token": "test-token"},
+	}, f.admin, "127.0.0.1", "test-agent")
+	if err != nil {
+		t.Fatalf("创建 Nodeimage 策略失败: %v", err)
+	}
+	if policy.Distribution != model.DistributionRemote {
+		t.Fatalf("分发模式 = %q, 期望 remote", policy.Distribution)
+	}
+	adapter, err := f.svc.Policies.Adapter(policy)
+	if err != nil {
+		t.Fatalf("实例化 Nodeimage 驱动失败: %v", err)
+	}
+	if !adapter.Capabilities().Has(storage.CapDelete) {
+		t.Fatal("Nodeimage 驱动应声明删除能力")
 	}
 }
 

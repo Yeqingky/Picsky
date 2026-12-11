@@ -101,6 +101,7 @@ const TYPE_OPTIONS = [
   'celine',
   'metaso',
   'oneimg',
+  'nodeimage',
   'cloudreve',
   'acgfaka',
   'colorful',
@@ -168,6 +169,11 @@ const NEW_TYPE_TRAITS: Record<
     urlFromBackend: true,
     urlPrefixOverride: true,
   },
+  nodeimage: {
+    capabilities: ['upload', 'delete'],
+    distributionModes: ['remote'],
+    urlFromBackend: true,
+  },
   cloudreve: {
     capabilities: ['upload', 'stat', 'delete'],
     distributionModes: ['remote'],
@@ -184,6 +190,7 @@ const DEFAULT_HINT_KEYS: Record<string, string> = {
   celine: 'adminPolicies.edit.defaultHint.celine',
   metaso: 'adminPolicies.edit.defaultHint.metaso',
   oneimg: 'adminPolicies.edit.defaultHint.oneimg',
+  nodeimage: 'adminPolicies.edit.defaultHint.nodeimage',
   colorful: 'adminPolicies.edit.defaultHint.colorful',
   littlepan: 'adminPolicies.edit.defaultHint.littlepan',
   acgfaka: 'adminPolicies.edit.defaultHint.acgfaka',
@@ -198,6 +205,7 @@ const TYPE_HIDDEN_TABS: Record<string, readonly string[]> = {
   celine: ['connection', ...URL_BACKEND_HIDDEN_TABS],
   metaso: ['connection', ...URL_BACKEND_HIDDEN_TABS],
   oneimg: ['path', 'conflict', 'scan'],
+  nodeimage: [...URL_BACKEND_HIDDEN_TABS],
   cloudreve: ['urls', 'conflict', 'scan'],
   acgfaka: [...URL_BACKEND_HIDDEN_TABS],
   colorful: [...URL_BACKEND_HIDDEN_TABS],
@@ -898,7 +906,7 @@ export default function AdminPolicyEditPage() {
       }
     }
 
-    if (form.type === 'oneimg' && form.token.trim() === '') {
+    if ((form.type === 'oneimg' || form.type === 'nodeimage') && form.token.trim() === '') {
       next.token = t('adminPolicies.edit.error.tokenRequired');
     }
 
@@ -1029,6 +1037,7 @@ export default function AdminPolicyEditPage() {
     const isOneImg = form.type === 'oneimg';
     const isAcgFaka = form.type === 'acgfaka';
     const isFtp = form.type === 'ftp';
+    const isNodeimage = form.type === 'nodeimage';
 
     const secrets: {
       username?: string;
@@ -1045,7 +1054,7 @@ export default function AdminPolicyEditPage() {
     if (isS3) {
       if (form.username.trim() !== '') secrets.access_key = form.username.trim();
       if (form.password !== '') secrets.secret_key = form.password;
-    } else if (isOneImg) {
+    } else if (isOneImg || isNodeimage) {
       if (form.token.trim() !== '') secrets.token = form.token.trim();
     } else if (isAcgFaka) {
       secrets.cookie = form.acgfakaCookie.trim();
@@ -1147,7 +1156,7 @@ export default function AdminPolicyEditPage() {
           urls: urlRows,
         };
     if (
-      (!formURLFromBackend || isCloudreve || isOneImg || isAcgFaka) &&
+      (!formURLFromBackend || isCloudreve || isOneImg || isAcgFaka || isNodeimage) &&
       Object.keys(secrets).length > 0
     ) {
       body.secrets = secrets;
@@ -1847,6 +1856,7 @@ export default function AdminPolicyEditPage() {
   const isColorful = form.type === 'colorful';
   const isLittlePan = form.type === 'littlepan';
   const isFtp = form.type === 'ftp';
+  const isNodeimage = form.type === 'nodeimage';
   const supportedDistributionModes = distributionModesForType(form.type);
 
   const credentialFields = (
@@ -2155,90 +2165,109 @@ export default function AdminPolicyEditPage() {
         <TabsContent value="connection" className={TAB_PANEL_CLASS}>
           <PolicySection>
             <div className="flex flex-col gap-5">
-              <FormField
-                id="policy-endpoint"
-                label={
-                  isFtp
-                    ? t('adminPolicies.edit.field.ftpEndpoint')
-                    : isS3
-                      ? t('adminPolicies.edit.field.s3Endpoint')
-                      : t('adminPolicies.edit.field.endpoint')
-                }
-                error={errorFor('endpoint')}
-                hint={
-                  isFtp ? (
-                    t('adminPolicies.edit.field.ftpEndpointHint')
-                  ) : isS3 ? (
-                    t('adminPolicies.edit.field.s3EndpointHint')
-                  ) : isCloudreve ? (
-                    <>
-                      <ExternalLink href="https://github.com/netcccyun/pan">
-                        {t('adminPolicies.type.cloudreve')}
-                      </ExternalLink>{' '}
-                      {t('adminPolicies.edit.field.cloudreveEndpointHintSuffix')}
-                    </>
-                  ) : isOneImg ? (
-                    t('adminPolicies.edit.field.oneimgEndpointHint')
-                  ) : isAcgFaka ? (
-                    <>
-                      <ExternalLink href="https://github.com/lizhipay/acg-faka">
-                        {t('adminPolicies.type.acgfaka')}
-                      </ExternalLink>{' '}
-                      {t('adminPolicies.edit.field.acgfakaEndpointHintSuffix')}
-                    </>
-                  ) : isColorful ? (
-                    <>
-                      <ExternalLink href="https://github.com/netcccyun/pan">
-                        {t('adminPolicies.type.colorful')}
-                      </ExternalLink>{' '}
-                      {t('adminPolicies.edit.field.colorfulEndpointHintSuffix')}
-                    </>
-                  ) : isLittlePan ? (
-                    <>
-                      <ExternalLink href="https://github.com/FirgtZhong/LittlePan_v2">
-                        {t('adminPolicies.type.littlepan')}
-                      </ExternalLink>{' '}
-                      {t('adminPolicies.edit.field.littlepanEndpointHintSuffix')}
-                    </>
-                  ) : (
-                    t('adminPolicies.edit.field.endpointHint')
-                  )
-                }
-              >
-                <Input
+              {!isNodeimage && (
+                <FormField
                   id="policy-endpoint"
-                  value={form.endpoint}
-                  onChange={(event) =>
-                    isCloudreve
-                      ? updateCloudreveCredentials({ endpoint: event.target.value })
-                      : isAcgFaka
-                        ? updateAcgFakaCredentials({ endpoint: event.target.value })
-                        : updateForm({
-                            endpoint: event.target.value,
-                            ...(isOneImg ? { bucketId: '' } : {}),
-                          })
-                  }
-                  placeholder={
+                  label={
                     isFtp
-                      ? t('adminPolicies.edit.field.ftpEndpointPlaceholder')
+                      ? t('adminPolicies.edit.field.ftpEndpoint')
                       : isS3
-                        ? t('adminPolicies.edit.field.s3EndpointPlaceholder')
-                        : isCloudreve
-                          ? t('adminPolicies.edit.field.cloudreveEndpointPlaceholder')
-                          : isOneImg
-                            ? t('adminPolicies.edit.field.oneimgEndpointPlaceholder')
-                            : isAcgFaka
-                              ? t('adminPolicies.edit.field.acgfakaEndpointPlaceholder')
-                              : isColorful
-                                ? t('adminPolicies.edit.field.colorfulEndpointPlaceholder')
-                                : isLittlePan
-                                  ? t('adminPolicies.edit.field.littlepanEndpointPlaceholder')
-                                  : t('adminPolicies.edit.field.endpointPlaceholder')
+                        ? t('adminPolicies.edit.field.s3Endpoint')
+                        : t('adminPolicies.edit.field.endpoint')
                   }
-                  aria-invalid={errorFor('endpoint') !== undefined}
-                  required={!isS3}
-                />
-              </FormField>
+                  error={errorFor('endpoint')}
+                  hint={
+                    isFtp ? (
+                      t('adminPolicies.edit.field.ftpEndpointHint')
+                    ) : isS3 ? (
+                      t('adminPolicies.edit.field.s3EndpointHint')
+                    ) : isCloudreve ? (
+                      <>
+                        <ExternalLink href="https://github.com/netcccyun/pan">
+                          {t('adminPolicies.type.cloudreve')}
+                        </ExternalLink>{' '}
+                        {t('adminPolicies.edit.field.cloudreveEndpointHintSuffix')}
+                      </>
+                    ) : isOneImg ? (
+                      t('adminPolicies.edit.field.oneimgEndpointHint')
+                    ) : isAcgFaka ? (
+                      <>
+                        <ExternalLink href="https://github.com/lizhipay/acg-faka">
+                          {t('adminPolicies.type.acgfaka')}
+                        </ExternalLink>{' '}
+                        {t('adminPolicies.edit.field.acgfakaEndpointHintSuffix')}
+                      </>
+                    ) : isColorful ? (
+                      <>
+                        <ExternalLink href="https://github.com/netcccyun/pan">
+                          {t('adminPolicies.type.colorful')}
+                        </ExternalLink>{' '}
+                        {t('adminPolicies.edit.field.colorfulEndpointHintSuffix')}
+                      </>
+                    ) : isLittlePan ? (
+                      <>
+                        <ExternalLink href="https://github.com/FirgtZhong/LittlePan_v2">
+                          {t('adminPolicies.type.littlepan')}
+                        </ExternalLink>{' '}
+                        {t('adminPolicies.edit.field.littlepanEndpointHintSuffix')}
+                      </>
+                    ) : (
+                      t('adminPolicies.edit.field.endpointHint')
+                    )
+                  }
+                >
+                  <Input
+                    id="policy-endpoint"
+                    value={form.endpoint}
+                    onChange={(event) =>
+                      isCloudreve
+                        ? updateCloudreveCredentials({ endpoint: event.target.value })
+                        : isAcgFaka
+                          ? updateAcgFakaCredentials({ endpoint: event.target.value })
+                          : updateForm({
+                              endpoint: event.target.value,
+                              ...(isOneImg ? { bucketId: '' } : {}),
+                            })
+                    }
+                    placeholder={
+                      isFtp
+                        ? t('adminPolicies.edit.field.ftpEndpointPlaceholder')
+                        : isS3
+                          ? t('adminPolicies.edit.field.s3EndpointPlaceholder')
+                          : isCloudreve
+                            ? t('adminPolicies.edit.field.cloudreveEndpointPlaceholder')
+                            : isOneImg
+                              ? t('adminPolicies.edit.field.oneimgEndpointPlaceholder')
+                              : isAcgFaka
+                                ? t('adminPolicies.edit.field.acgfakaEndpointPlaceholder')
+                                : isColorful
+                                  ? t('adminPolicies.edit.field.colorfulEndpointPlaceholder')
+                                  : isLittlePan
+                                    ? t('adminPolicies.edit.field.littlepanEndpointPlaceholder')
+                                    : t('adminPolicies.edit.field.endpointPlaceholder')
+                    }
+                    aria-invalid={errorFor('endpoint') !== undefined}
+                    required={!isS3}
+                  />
+                </FormField>
+              )}
+              {isNodeimage && (
+                <FormField
+                  id="policy-nodeimage-token"
+                  label={t('adminPolicies.edit.field.nodeimageToken')}
+                  error={errorFor('token')}
+                  hint={t('adminPolicies.edit.field.nodeimageTokenHint')}
+                >
+                  <Input
+                    id="policy-nodeimage-token"
+                    type="password"
+                    value={form.token}
+                    onChange={(event) => updateForm({ token: event.target.value })}
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                </FormField>
+              )}
               {isS3 && (
                 <>
                   <FormField
@@ -2667,6 +2696,7 @@ export default function AdminPolicyEditPage() {
               {!isCloudreve &&
                 !isOneImg &&
                 !isAcgFaka &&
+                !isNodeimage &&
                 form.type !== 'colorful' &&
                 !isLittlePan &&
                 credentialFields}
@@ -2734,7 +2764,7 @@ export default function AdminPolicyEditPage() {
                   )}
                 </FormField>
               )}
-              {isEdit ? (
+              {isEdit && (
                 <div className="flex justify-end">
                   <Button
                     type="button"
@@ -2747,12 +2777,6 @@ export default function AdminPolicyEditPage() {
                       ? t('adminPolicies.edit.test.running')
                       : t('adminPolicies.edit.test.button')}
                   </Button>
-                </div>
-              ) : (
-                <div className="flex justify-end">
-                  <p className="text-muted-foreground text-xs">
-                    {t('adminPolicies.edit.test.needSave')}
-                  </p>
                 </div>
               )}
             </div>

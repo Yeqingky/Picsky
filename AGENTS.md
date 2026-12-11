@@ -48,6 +48,7 @@ Picsky/
 |   |   |-- ftp/       FTP 驱动 (服务器地址, 远程目录, 被动模式, 依赖 MLSD)
 |   |   |-- littlepan/ LittlePan 驱动 (站点地址, 公开上传与删除)
 |   |   |-- metaso/    秘塔驱动 (固定地址与公开前缀, 无配置, 仅上传)
+|   |   |-- nodeimage/ Nodeimage 驱动 (固定地址与 Token, 后端直链, 上传与删除)
 |   |   |-- oneimg/    初春图床驱动 (站点地址与 Token, 可选存储桶, 上传与远端缩略图)
 |   |   |-- s3/        S3 兼容驱动 (AWS SDK S3 模块, 本地 / 远程分发, 两种寻址方式)
 |   |   |-- sobot/     Sobot 驱动 (固定租户, 无配置, 仅上传)
@@ -76,6 +77,7 @@ Picsky/
 - `sobot` 驱动固定租户与上传地址, 无配置项, 只接受图片, 由后端返回直链 (`url_from_backend`), 只声明 `upload` 能力; 策略不配置分发域名, 记录 `rel_path` / `object_key` 取返回 URL 的路径.
 - `celine` 驱动固定思琳中国上传地址与公开路径, 无鉴权与配置项, 只接受图片且仅支持 PNG / JPEG / GIF, 由后端返回直链 (`url_from_backend`), 只声明 `upload` 能力; 单文件上限 20,971,326 字节 (20 MiB 扣除 multipart 开销), 服务端会重编码图片并清理元数据, 记录的哈希与大小仍按原始上传内容计算.
 - `metaso` 驱动固定秘塔上传地址与公开前缀, 无鉴权与配置项, 只接受图片, 由后端返回直链 (`url_from_backend`), 只声明 `upload` 能力; 请求体上限 200 MiB (209,715,200 字节), 驱动文件上限 209,715,000 字节 (扣除 multipart 开销), 超限请求不会提前返回 413, 而是收完整个请求后返回 `errCode` 500; 错误一律 HTTP 200 + `errCode`, 必须按 `errCode` 判定失败; 服务端会把图片转码为 WebP, 并把最长边超过 2048 px 的图片等比缩小到最长边 2048 px, 但图片响应仍声明 `image/png;charset=UTF-8`, 记录的尺寸, 哈希与大小按原始上传内容计算.
+- `nodeimage` 驱动对接 Nodeimage: 无 `config`, `secrets` 只保存 `token`; 上传 `POST https://api.nodeimage.com/api/upload`, multipart 字段为 `image`, 请求头 `X-API-Key`; 响应包含 `image_id` 与 `links.direct`, 记录 `rel_path` / `object_key` 均保存 `image_id`, 记录 URL 使用后端直链; 删除 `DELETE https://api.nodeimage.com/api/v1/delete/{image_id}`, 404 `IMAGE_NOT_FOUND` 视为不存在; 声明 `upload`, `delete`, `url_from_backend`, 仅远程分发, 不支持扫描, 查询与本地分发; API 反向代理实测请求体上限为 50 MiB, 驱动文件上限为 52,427,776 字节, 支持 JPG / JPEG / PNG / GIF / WebP.
 - `oneimg` 驱动对接初春图床 (OneImg): `config` 保存 `endpoint` 与可选 `bucket_id`, `secrets` 保存 `token`; 上传 `POST /api/upload/images`, multipart 字段为 `images[]`, 未选择存储桶时不发送 `bucket_id`, 后端返回的 `/uploads/...` 相对路径按站点地址补全为绝对直链; 声明 `upload`, `thumbnail`, `url_from_backend` 与 `url_prefix_override`; 策略可选配置分发域名, 配置默认域名时记录直链为默认域名拼接后端返回路径, 未配置时使用站点直链; 缩略图直链由原图同目录追加 `thumbnails/` 得到, 图库卡片与列表使用该地址, 查看器与详情使用原图; 初春 API 删除权限尚未完善, 当前不声明删除能力; 单文件上限与允许格式以实例 `/api/uploadConfig` 为准, 驱动不写死. 存储桶列表通过独立管理接口 `POST /admin/policies/buckets` 按需读取, 不并入策略详情或列表; 新建策略首次展开下拉框时请求, 编辑页加载后预取, 请求超时 15 秒, 站点地址或 Token 变化时清空已选存储桶; 远端查询失败只影响该字段提示, 不得阻塞页面其他数据.
 - `colorful` 驱动对接彩虹外链网盘 5.6 的公开上传接口: `config` 保存 `endpoint`; 上传 `POST {endpoint}/api.php`, multipart 字段为 `file`, 文件名取魔法路径文件名; 站点必须开启上传 API, 无需登录; 响应 `code=0` 为成功, 优先使用 `viewurl` (inline), 缺失时回退 `downurl`; 只声明 `upload` 与 `url_from_backend`, 不支持扫描, 删除与分发域名.
 - `littlepan` 驱动对接 LittlePan_v2 的公开上传接口: `config` 保存 `endpoint`; 上传 `POST {endpoint}/api.php`, multipart 字段 `file`, `format=json`, `show=0`; 无需登录; 响应 `code=0` 为成功, 优先使用 `viewurl`, 缺失时回退 `downurl`; 只声明 `upload` 与 `url_from_backend`, 不支持删除, 扫描, 状态查询与分发域名. 公开 API 的 DELETE 对已存在文件返回 5xx 且无授权模型; 前端删除依赖登录会话, CSRF 与 `$_SESSION['fileids']`, 只允许删除同一浏览器会话上传的文件, 无法由无状态 API 复用. 连接测试只上传探测图, 探测对象会保留.
@@ -96,8 +98,8 @@ Picsky/
 - 上传哈希与去重必须由服务端对完整上传内容计算, 客户端始终上传完整文件; 不提供客户端秒传预检接口, 不接受或信任客户端提供的哈希; 去重命中同样占用上传带宽与上传速率额度, 这是预期行为.
 - 非上传接口按路径限制 JSON 请求体 1 MiB, 不按 `Content-Type` 豁免; 携带请求体的非上传接口只接受 `application/json` (含 `application/*+json`), 其他媒体类型返回 415 `unsupported_media_type`; 上传接口按路径豁免并自行限额.
 - Base64 JSON 上传必须在读取请求体前完成认证, 上传权限与限流预检, 并流式读取 `data` 直接解码到共用上传缓冲, 禁止在内存完整保留编码字符串或解码副本; 不限组仍受 2 GiB 单次硬上限约束, `data` 字段前后区段各最多 32 KiB, data URL 头最多 4 KiB, 解码缓冲遵循 `PICSKY_UPLOAD_MEMORY_LIMIT`.
-- 单文件上限统一以字节存储并按 全局 -> 用户组 -> 存储驱动 判定, 取最严格的一级; 系统基线始终生效, 用户组与存储策略的上限都不能高于系统基线, 策略上限还不能高于驱动声明, 保存时后端返回 400 阻止绕过; 超限返回 `file_too_large`, `details.scope` 标明来源 (`global` / `group` / `driver`). 驱动可声明单对象体积上限 (`max_file_size_bytes`, `0` 表示不限), 驱动或策略级触发时 message 以 "此存储策略最大支持" 开头; Sobot 固定 50 MiB (52,428,800 字节), Celine 20,971,326 字节 (20 MiB 扣除 multipart 开销), Metaso 209,715,000 字节 (200 MiB 扣除 multipart 开销), 异次元店铺系统 10,485,760 字节 (10 MiB), WebUI 以右下角 toast 提示.
-- 驱动可声明支持的图片格式 (`formats`, 空表示不限); 上传在系统格式白名单后校验策略格式, 不匹配返回 `unsupported_format`; Celine 仅支持 `png` / `jpeg` / `gif`, 异次元店铺系统仅支持 `png` / `jpeg` / `webp`; 前端压缩对受限策略自动改用 JPEG, 未压缩原图的格式不支持时直接提示失败且不发请求.
+- 单文件上限统一以字节存储并按 全局 -> 用户组 -> 存储驱动 判定, 取最严格的一级; 系统基线始终生效, 用户组与存储策略的上限都不能高于系统基线, 策略上限还不能高于驱动声明, 保存时后端返回 400 阻止绕过; 超限返回 `file_too_large`, `details.scope` 标明来源 (`global` / `group` / `driver`). 驱动可声明单对象体积上限 (`max_file_size_bytes`, `0` 表示不限), 驱动或策略级触发时 message 以 "此存储策略最大支持" 开头; Sobot 固定 50 MiB (52,428,800 字节), Celine 20,971,326 字节 (20 MiB 扣除 multipart 开销), Metaso 209,715,000 字节 (200 MiB 扣除 multipart 开销), Nodeimage 52,427,776 字节 (50 MiB 请求体扣除 multipart 开销), 异次元店铺系统 10,485,760 字节 (10 MiB), WebUI 以右下角 toast 提示.
+- 驱动可声明支持的图片格式 (`formats`, 空表示不限); 上传在系统格式白名单后校验策略格式, 不匹配返回 `unsupported_format`; Celine 仅支持 `png` / `jpeg` / `gif`, 异次元店铺系统仅支持 `png` / `jpeg` / `webp`, Nodeimage 支持 `jpeg` / `png` / `gif` / `webp`; 前端压缩对受限策略自动改用 JPEG, 未压缩原图的格式不支持时直接提示失败且不发请求.
 - OpenAPI `GET /api/v1/policies` 返回密钥用户的可用存储策略, `items` 含 `id`, `name`, `type`, `driver_label`, `hint`, `is_default`, `max_file_size`, 另含 `default_id`; 需要 `drivers` 权限.
 - `GET /api/internal/policies` 返回 `global.max_file_size` (系统基线单文件上限, 0 表示不限), `group` (`id`, `name`, `max_file_size`, `null` 表示不额外限制, `concurrency_limit` 为用户组并发上传上限) 与 `items`; `items` 每项不含驱动 `type`, 含 `max_file_size` (策略级与驱动级上限的较小值, 0 表示不限); WebUI 按三级的较小非零值拦截, 未启用压缩时入队前拒绝超限文件, 启用压缩时在压缩后与上传前判定, 超限只 toast 提示并标记失败, 不发请求.
 - 单文件上限输入框统一提供 B / KB / MB 单位并默认 MB, 接口与数据库只用字节; 切换单位按 1024 进制换算并向下取整 (10250 B 切到 KB 显示 10), 不能被 1024 整除的驱动上限以 B 为单位展示; `GET /api/internal/admin/policies/drivers` 返回 `global_max_file_size` 与 `drivers`.
@@ -142,6 +144,7 @@ Picsky/
 - 读取图片列表与详情时, 只要策略存在默认分发域名, 直链必须按当前默认域名加记录路径重新拼接: 本地分发使用 `dist_path`, 远程分发使用 `rel_path`; 不得直接返回记录保存的旧 URL; 修改或补配默认域名后已有记录立即生效; 无默认域名时回退记录 URL. 该规则适用于所有支持分发域名的驱动. 初春图床的域名说明显示在 "添加域名" 按钮下方, 仅在没有域名时显示, 添加首个域名后隐藏.
 - 存储策略编辑页的对象键与域名 URL 对照表只在基本信息 / 分发域名标签下显示 (魔法路径已有实时预览, 不重复展示); 基本信息底部对所有驱动显示驱动能力徽标; 分发域名标签名为"分发域名"; 本地分发时魔法路径标签显示为"存储路径"且不展示域名 URL, 分发域名后显示"分发路径"标签并带独立预览; 冲突策略示例只使用默认分发域名.
 - 存储策略编辑页操作按钮位于表单内容底部右侧, 不使用固定底栏; 导入与导出仅在基本信息标签显示, 保存按钮始终显示, 不显示返回列表按钮.
+- 存储策略未保存时不显示连接测试按钮与准备提示; 保存进入编辑模式后在连接信息标签底部显示测试按钮.
 - 存储策略的 `distribution` 字段取值为 `local` / `remote`, 创建时由驱动声明的分发模式中选择, 编辑时只读且不允许修改; 迁移版本 21 为旧策略回填 `remote`. `distribution_template` 仅本地分发使用, 远程分发必须为空; `path_template` 始终是存储路径模板.
 - 存储策略的 `concurrency_limit` 是多并发上限, 默认 5, 取值 1-64; 同一策略同时执行的外部写入不超过该值. 存储路径选择与序号分配仍在策略路径锁内串行, 路径确定后释放锁, 写入阶段按上限并发; 相同内容的上传按去重集合串行, 等待者复用已完成记录; 同一目标路径在写入前按对象键锁复核, 避免并发覆盖; 迁移版本 22 新增该字段并为旧策略回填 5. 并发名额, 信号量, 内容锁与路径锁均为进程内内存状态, 不写入数据库.
 - 用户组的 `concurrency_limit` 是多并发上限, 默认 3, 取值 1-10; 限制同一用户同时进行的上传请求数, 不区分存储策略. 超限的 `Preflight` 返回 429 `rate_limited`; 名额在响应结束时释放. `GET /api/internal/policies` 的 `group.concurrency_limit` 返回生效值. 并发计数与等待队列均为进程内内存状态, 不写入数据库.
