@@ -3,6 +3,7 @@ export const common = {
   appName: 'Picsky',
   loading: '加载中...',
   defaultAlias: '默认',
+  hint: '提示',
 
   action: {
     save: '保存',

@@ -5,6 +5,7 @@ import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
+import { HintTooltip } from './HintTooltip';
 import { cn } from '../lib/utils';
 
 /** 不回显的敏感项: 密码输入 + 清除按钮 + 是否已设置状态 */
@@ -31,7 +32,10 @@ export function SecretField({
   const clearLabel = t('adminSystem.settings.clearSecret');
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
-      <Label htmlFor={id}>{label}</Label>
+      <div className="flex items-center gap-1.5">
+        <Label htmlFor={id}>{label}</Label>
+        {hint !== undefined && <HintTooltip hint={hint} />}
+      </div>
       <div className="flex items-center gap-1.5">
         <Input
           id={id}
@@ -57,7 +61,6 @@ export function SecretField({
           <TooltipContent>{clearLabel}</TooltipContent>
         </Tooltip>
       </div>
-      {hint !== undefined && <p className="text-muted-foreground text-xs">{hint}</p>}
       <Badge
         variant="outline"
         className={cn('w-fit', isSet && 'border-transparent bg-success/10 text-success')}

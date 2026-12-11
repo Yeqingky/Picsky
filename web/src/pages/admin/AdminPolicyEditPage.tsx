@@ -39,6 +39,7 @@ import { CopyButton } from '../../components/CopyButton';
 import { SizeInput } from '../../components/SizeInput';
 import type { SizeUnit } from '../../components/SizeInput';
 import { ExternalLink } from '../../components/ExternalLink';
+import { HintTooltip } from '../../components/HintTooltip';
 import { PageHeader } from '../../components/PageHeader';
 import { ErrorState } from '../../components/States';
 import {
@@ -443,7 +444,7 @@ function scanResultFromTask(raw: string | undefined): PolicyScanResult | null {
   }
 }
 
-/** 面板内分组: 说明与右侧操作 + 表单内容 (无卡片边框, 与设置页的标签面板一致) */
+/** 面板内分组: 标题与右侧操作 + 表单内容 (无卡片边框, 与设置页的标签面板一致) */
 function PolicySection({
   title,
   hint,
@@ -461,17 +462,20 @@ function PolicySection({
   return (
     <section className={cn('flex flex-col gap-5', className)}>
       {hasHeader && (
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            {title !== undefined && (
+        <div
+          className={cn(
+            'flex flex-wrap items-start justify-between gap-3',
+            title === undefined && hint === undefined && 'justify-end',
+          )}
+        >
+          {title !== undefined ? (
+            <div className="flex min-w-0 items-center gap-1.5">
               <h2 className="font-heading text-base font-semibold">{title}</h2>
-            )}
-            {hint !== undefined && (
-              <p className={cn('text-muted-foreground text-sm', title !== undefined && 'mt-1')}>
-                {hint}
-              </p>
-            )}
-          </div>
+              {hint !== undefined && <HintTooltip hint={hint} />}
+            </div>
+          ) : (
+            hint !== undefined && <p className="text-muted-foreground text-sm">{hint}</p>
+          )}
           {actions !== undefined && (
             <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>
           )}
@@ -482,7 +486,7 @@ function PolicySection({
   );
 }
 
-/** 带标签的表单字段: 错误优先, 否则展示提示文案 */
+/** 带标签的表单字段: 提示位于标签右侧, 错误展示在字段下方 */
 function FormField({
   id,
   label,
@@ -503,20 +507,19 @@ function FormField({
   return (
     <div className={cn('flex min-w-0 flex-col gap-2', className)}>
       <div className="flex items-center justify-between gap-2">
-        <Label htmlFor={id}>{label}</Label>
+        <div className="flex min-w-0 items-center gap-1.5">
+          <Label htmlFor={id}>{label}</Label>
+          {hint !== undefined && <HintTooltip hint={hint} />}
+        </div>
         {labelAction}
       </div>
       {children}
-      {error !== undefined ? (
-        <p className="text-destructive text-sm">{error}</p>
-      ) : hint !== undefined ? (
-        <p className="text-muted-foreground text-sm">{hint}</p>
-      ) : null}
+      {error !== undefined && <p className="text-destructive text-sm">{error}</p>}
     </div>
   );
 }
 
-/** 开关字段: 标签与说明在左, 开关固定右侧 */
+/** 开关字段: 标签与提示在左, 开关固定右侧 */
 function SwitchRow({
   id,
   label,
@@ -532,11 +535,11 @@ function SwitchRow({
 }) {
   return (
     <div className="flex items-start justify-between gap-4">
-      <div className="min-w-0">
+      <div className="flex min-w-0 items-center gap-1.5">
         <Label htmlFor={id} className="font-normal">
           {label}
         </Label>
-        <p className="text-muted-foreground mt-2 text-xs">{hint}</p>
+        <HintTooltip hint={hint} />
       </div>
       <Switch id={id} checked={checked} onCheckedChange={onCheckedChange} className="shrink-0" />
     </div>
@@ -2703,11 +2706,12 @@ export default function AdminPolicyEditPage() {
         </TabsContent>
 
         <TabsContent value="path" className={TAB_PANEL_CLASS}>
-          <PolicySection hint={t('adminPolicies.edit.section.pathHint')}>
+          <PolicySection>
             <div className="flex flex-col gap-4">
               <FormField
                 id="policy-path-template"
                 label={t('adminPolicies.edit.field.pathTemplate')}
+                hint={t('adminPolicies.edit.section.pathHint')}
                 error={errorFor('pathTemplate')}
               >
                 <Input
@@ -2975,23 +2979,15 @@ export default function AdminPolicyEditPage() {
         </TabsContent>
 
         <TabsContent value="conflict" className={TAB_PANEL_CLASS}>
-          <PolicySection
-            hint={t('adminPolicies.edit.section.conflictHint')}
-            actions={
-              <div className="flex flex-wrap items-center gap-1">
-                {capabilities.map((capability) => (
-                  <Badge key={capability} variant="outline">
-                    {t(`adminPolicies.capability.${capability}`, { defaultValue: capability })}
-                  </Badge>
-                ))}
-              </div>
-            }
-          >
+          <PolicySection>
             <div className="flex flex-col gap-4">
               <div className="flex max-w-[320px] flex-col gap-2">
-                <Label htmlFor="policy-conflict-policy">
-                  {t('adminPolicies.edit.field.conflictPolicy')}
-                </Label>
+                <div className="flex items-center gap-1.5">
+                  <Label htmlFor="policy-conflict-policy">
+                    {t('adminPolicies.edit.field.conflictPolicy')}
+                  </Label>
+                  <HintTooltip hint={t('adminPolicies.edit.section.conflictHint')} />
+                </div>
                 <Select
                   value={form.conflictPolicy}
                   onValueChange={(value) => updateForm({ conflictPolicy: value as ConflictPolicy })}
@@ -3084,6 +3080,7 @@ export default function AdminPolicyEditPage() {
         {isEdit && (
           <TabsContent value="scan" className={TAB_PANEL_CLASS}>
             <PolicySection
+              title={t('adminPolicies.edit.section.scan')}
               hint={t('adminPolicies.edit.section.scanHint')}
               actions={
                 <Button

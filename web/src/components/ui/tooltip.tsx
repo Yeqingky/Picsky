@@ -17,7 +17,13 @@ export function TooltipProvider({
   return <KumoProvider delay={delayDuration}>{children}</KumoProvider>;
 }
 
-export function Tooltip({ children }: { children?: ReactNode; [key: string]: unknown }) {
+export function Tooltip({
+  children,
+  ...props
+}: {
+  children?: ReactNode;
+  [key: string]: unknown;
+}) {
   const items = Children.toArray(children);
   const trigger = items.find((item) => isElementType(item, TooltipTrigger));
   const content = items.find((item) => isElementType(item, TooltipContent));
@@ -29,6 +35,7 @@ export function Tooltip({ children }: { children?: ReactNode; [key: string]: unk
 
   return (
     <KumoTooltip
+      {...props}
       content={content.props.children as ReactNode}
       side={content.props.side as 'top' | 'bottom' | 'left' | 'right' | undefined}
       render={triggerChild}

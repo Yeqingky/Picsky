@@ -19,6 +19,7 @@ import type { TFunction } from 'i18next';
 import { adminGroupsApi, adminSettingsApi } from '../../api';
 import type { ClientIPSource, SettingsPayload } from '../../api';
 import { OidcProvidersPanel } from '../../components/admin/OidcProvidersPanel';
+import { HintTooltip } from '../../components/HintTooltip';
 import { PageHeader } from '../../components/PageHeader';
 import { SecretField } from '../../components/SecretField';
 import { ErrorState } from '../../components/States';
@@ -290,7 +291,7 @@ function validateSettings(values: Draft, t: TFunction): Errors {
   return errors;
 }
 
-/** 表单字段: 标签 + 控件 + 帮助/错误文案 */
+/** 表单字段: 标签与提示 + 控件 + 错误文案 */
 function Field({
   id,
   label,
@@ -306,21 +307,19 @@ function Field({
   children: ReactNode;
   className?: string;
 }) {
-  const message = error ?? hint;
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
-      <Label htmlFor={id}>{label}</Label>
+      <div className="flex items-center gap-1.5">
+        <Label htmlFor={id}>{label}</Label>
+        {hint !== undefined && <HintTooltip hint={hint} />}
+      </div>
       {children}
-      {message !== undefined && (
-        <p className={cn('text-xs', error ? 'text-destructive' : 'text-muted-foreground')}>
-          {message}
-        </p>
-      )}
+      {error !== undefined && <p className="text-destructive text-xs">{error}</p>}
     </div>
   );
 }
 
-/** 布尔开关字段: 开关 + 标签 + 说明 */
+/** 布尔开关字段: 开关 + 标签与提示 */
 function SwitchField({
   id,
   label,
@@ -338,11 +337,13 @@ function SwitchField({
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center gap-2">
         <Switch id={id} checked={checked} onCheckedChange={onChange} />
-        <Label htmlFor={id} className="font-normal">
-          {label}
-        </Label>
+        <div className="flex min-w-0 items-center gap-1.5">
+          <Label htmlFor={id} className="font-normal">
+            {label}
+          </Label>
+          <HintTooltip hint={hint} />
+        </div>
       </div>
-      <p className="text-muted-foreground pl-10 text-xs">{hint}</p>
     </div>
   );
 }
