@@ -78,7 +78,6 @@ cd web && npm run dev                # 前端 dev server, 代理 /api 到后端
 
 ## TODO
 
-- [ ] 
 - [ ] 支持 [ZFile](https://api.zfile.vip/) SFTP [LSKY-Pro](https://github.com/lsky-org/lsky-pro) [简单图床](https://github.com/icret/EasyImages2.0) [Telegraph](https://github.com/0-RTT/telegraph)
 
 
