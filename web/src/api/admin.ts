@@ -94,7 +94,7 @@ export const adminPoliciesApi = {
       .post<PolicyBucket[]>('/admin/policies/buckets', body, { timeout: 60_000 })
       .then((r) => r.data),
 
-  /** 已注册后端类型, 字段定义与单文件上限约束 */
+  /** 已注册存储驱动, 字段定义与单文件上限约束 */
   drivers: () => api.get<PolicyDriversPayload>('/admin/policies/drivers').then((r) => r.data),
 
   test: (id: number) =>

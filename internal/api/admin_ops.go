@@ -19,7 +19,7 @@ import (
 	"github.com/yeqingky/Picsky/internal/storage/cloudreve"
 )
 
-// adminPolicyDrivers 返回已注册存储后端类型, 字段定义与单文件上限约束.
+// adminPolicyDrivers 返回已注册存储驱动, 字段定义与单文件上限约束.
 func (s *Server) adminPolicyDrivers(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"global_max_file_size": service.SystemMaxFileSize(s.svc.Settings),

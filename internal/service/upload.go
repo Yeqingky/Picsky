@@ -120,6 +120,7 @@ type UploadPermit struct {
 type UploadResult struct {
 	Record       *model.Image
 	URLs         []model.PolicyURL
+	Distribution string
 	Dedup        bool
 	QuotaCharged bool
 	Status       int
@@ -225,17 +226,23 @@ func (u *Upload) Upload(ctx context.Context, req UploadRequest) (*UploadResult, 
 		}
 	}
 	caps := adapter.Capabilities()
+	local := policy.Distribution == model.DistributionLocal
+	if local {
+		if !caps.Has(storage.CapRead) {
+			return nil, apperr.ErrInvalidRequest.WithMessage("该存储驱动不支持本地分发")
+		}
+		if _, ok := adapter.(storage.FileURLProvider); !ok {
+			return nil, apperr.ErrInternal.WithMessage("存储驱动未提供本地文件访问链接")
+		}
+	}
 
-	// 冲突检查第一层: 同策略下相同 sha256 的记录.
-	var existing model.Image
-	err = u.db.Where("policy_id = ? AND sha256 = ? AND kind = ?", policy.ID, sums.SHA256, model.KindImage).
-		Order("id ASC").First(&existing).Error
-	switch {
-	case err == nil:
-		return u.reuseRecord(req, policy, defaultURL, urls, &existing)
-	case errors.Is(err, gorm.ErrRecordNotFound):
-	default:
-		return nil, apperr.ErrInternal.WithMessage(err.Error())
+	// 冲突检查第一层: 远程策略在同策略内按内容去重; 本地策略共享同一套去重集合.
+	existing, err := u.contentRecordForUpload(policy, sums.SHA256)
+	if err != nil {
+		return nil, err
+	}
+	if existing != nil {
+		return u.reuseRecord(req, policy, defaultURL, urls, existing)
 	}
 
 	// 冲突检查第二层: 路径与外部对象.
@@ -248,20 +255,21 @@ func (u *Upload) Upload(ctx context.Context, req UploadRequest) (*UploadResult, 
 	if err != nil {
 		return nil, apperr.ErrInternal.WithMessage("魔法路径渲染失败: " + err.Error())
 	}
-	// 序号策略与重命名上传在策略内串行, 避免并发重复分配或重复写入同一对象.
-	if policy.ConflictPolicy == model.ConflictRename || renderer.HasSequence() {
-		unlock := u.lockPolicyPath(policy.ID)
+	// 序号策略与重命名上传在策略内串行; 本地策略共用全局路径锁, 避免跨策略写入相同魔法路径.
+	if local || policy.ConflictPolicy == model.ConflictRename || renderer.HasSequence() {
+		lockID := policy.ID
+		if local {
+			lockID = 0
+		}
+		unlock := u.lockPolicyPath(lockID)
 		defer unlock()
 
-		var concurrentExisting model.Image
-		err := u.db.Where("policy_id = ? AND sha256 = ? AND kind = ?", policy.ID, sums.SHA256, model.KindImage).
-			Order("id ASC").First(&concurrentExisting).Error
-		switch {
-		case err == nil:
-			return u.reuseRecord(req, policy, defaultURL, urls, &concurrentExisting)
-		case errors.Is(err, gorm.ErrRecordNotFound):
-		default:
-			return nil, apperr.ErrInternal.WithMessage(err.Error())
+		concurrentExisting, err := u.contentRecordForUpload(policy, sums.SHA256)
+		if err != nil {
+			return nil, err
+		}
+		if concurrentExisting != nil {
+			return u.reuseRecord(req, policy, defaultURL, urls, concurrentExisting)
 		}
 	}
 
@@ -284,7 +292,7 @@ func (u *Upload) Upload(ctx context.Context, req UploadRequest) (*UploadResult, 
 	var objectKey string
 	for {
 		objectKey = storage.WithPrefix(prefixDir, relPath)
-		conflictRecord, err := u.recordForKey(policy.ID, objectKey)
+		conflictRecord, err := u.recordAtPath(policy, relPath, objectKey)
 		if err != nil {
 			return nil, err
 		}
@@ -304,7 +312,7 @@ func (u *Upload) Upload(ctx context.Context, req UploadRequest) (*UploadResult, 
 		}
 		if conflictRecord == nil {
 			// 对象已存在但记录尚不可见: 可能是并发上传相同内容, 先按内容再确认一次.
-			contentRecord, err := u.contentRecord(policy.ID, sums.SHA256, user.ID)
+			contentRecord, err := u.contentRecordForUser(policy, sums.SHA256, user.ID)
 			if err != nil {
 				return nil, err
 			}
@@ -334,7 +342,7 @@ func (u *Upload) Upload(ctx context.Context, req UploadRequest) (*UploadResult, 
 				sequence, fromReleased = allocation.Value, allocation.FromReleased
 			} else if sequence == 0 {
 				prefix, suffix := renderer.SequencePattern()
-				maxSequence, err := u.maxPathSequence(policy.ID, prefix, suffix)
+				maxSequence, err := u.maxPathSequence(policy, prefix, suffix)
 				if err != nil {
 					return nil, err
 				}
@@ -358,7 +366,7 @@ func (u *Upload) Upload(ctx context.Context, req UploadRequest) (*UploadResult, 
 	}
 
 	// 提前判定计费与配额: 明显超限时不必写入外部对象; 事务内会再次原子校验.
-	existingForKey, err := u.recordForKey(policy.ID, objectKey)
+	existingForKey, err := u.recordAtPath(policy, relPath, objectKey)
 	if err != nil {
 		return nil, err
 	}
@@ -381,14 +389,31 @@ func (u *Upload) Upload(ctx context.Context, req UploadRequest) (*UploadResult, 
 	if err != nil {
 		return nil, apperr.ErrBackend.WithMessage(err.Error())
 	}
-	recordURL, objectPath, err := resolveRecordURL(defaultURL, relPath, prefixOverride, putResult)
-	if err != nil {
-		return nil, apperr.ErrBackend.WithMessage(err.Error())
+	var recordURL string
+	if local {
+		objectPath := objectKey
+		if value := strings.TrimSpace(putResult.ObjectKey); value != "" {
+			objectPath = strings.Trim(value, "/")
+		}
+		recordURL, err = localFileAccessURL(adapter, objectPath, putResult)
+		if err != nil {
+			return nil, apperr.ErrBackend.WithMessage(err.Error())
+		}
+		if prefixDir == "" && objectPath != objectKey {
+			relPath = objectPath
+		}
+		objectKey = objectPath
+	} else {
+		var objectPath string
+		recordURL, objectPath, err = resolveRecordURL(defaultURL, relPath, prefixOverride, putResult)
+		if err != nil {
+			return nil, apperr.ErrBackend.WithMessage(err.Error())
+		}
+		if prefixDir == "" {
+			relPath = objectPath
+		}
+		objectKey = objectPath
 	}
-	if prefixDir == "" {
-		relPath = objectPath
-	}
-	objectKey = objectPath
 
 	now := nowUTC()
 	record := model.Image{
@@ -495,7 +520,7 @@ func (u *Upload) Upload(ctx context.Context, req UploadRequest) (*UploadResult, 
 			IP:        req.ClientIP,
 			UserAgent: req.UserAgent,
 		})
-		return &UploadResult{Record: reused, URLs: urls, Dedup: true, QuotaCharged: reused.QuotaCharged, Status: http.StatusOK}, nil
+		return &UploadResult{Record: reused, URLs: urls, Distribution: policy.Distribution, Dedup: true, QuotaCharged: reused.QuotaCharged, Status: http.StatusOK}, nil
 	}
 
 	u.audit.Recordf(Entry{
@@ -517,17 +542,37 @@ func (u *Upload) Upload(ctx context.Context, req UploadRequest) (*UploadResult, 
 		UserAgent: req.UserAgent,
 	})
 
-	return &UploadResult{Record: &record, URLs: urls, Dedup: false, QuotaCharged: charged, Status: 201}, nil
+	return &UploadResult{Record: &record, URLs: urls, Distribution: policy.Distribution, Dedup: false, QuotaCharged: charged, Status: 201}, nil
 }
 
 // reuseRecord 复用已有对象: 自己的记录幂等返回, 他人的记录新建免费记录.
 func (u *Upload) reuseRecord(req UploadRequest, policy *model.StoragePolicy, defaultURL string, urls []model.PolicyURL, existing *model.Image) (*UploadResult, error) {
 	user := req.Principal.User
+	recordPolicy := policy
+	if existing.PolicyID != policy.ID {
+		loaded, err := u.policies.Get(existing.PolicyID)
+		if err != nil {
+			return nil, err
+		}
+		recordPolicy = loaded
+		urls, err = u.policies.URLs(recordPolicy.ID)
+		if err != nil {
+			return nil, err
+		}
+		if recordPolicy.Distribution != model.DistributionLocal {
+			defaultURL, err = u.policies.DefaultURL(recordPolicy.ID)
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
 	recordPath := existing.RelPath
 	if strings.TrimSpace(recordPath) == "" {
 		recordPath = existing.ObjectKey
 	}
-	existing.URL = defaultDomainRecordURL(defaultURL, recordPath, existing.URL)
+	if recordPolicy.Distribution != model.DistributionLocal {
+		existing.URL = defaultDomainRecordURL(defaultURL, recordPath, existing.URL)
+	}
 	if existing.UserID == user.ID {
 		u.audit.Recordf(Entry{
 			UserID:     &user.ID,
@@ -535,7 +580,7 @@ func (u *Upload) reuseRecord(req UploadRequest, policy *model.StoragePolicy, def
 			TargetType: "image",
 			TargetID:   &existing.ID,
 			Detail: map[string]any{
-				"policy_id":         policy.ID,
+				"policy_id":         recordPolicy.ID,
 				"object_key":        existing.ObjectKey,
 				"size":              existing.Size,
 				"original_filename": truncate(req.Spooled.Filename, maxAuditFilenameBytes),
@@ -546,7 +591,7 @@ func (u *Upload) reuseRecord(req UploadRequest, policy *model.StoragePolicy, def
 			IP:        req.ClientIP,
 			UserAgent: req.UserAgent,
 		})
-		return &UploadResult{Record: existing, URLs: urls, Dedup: true, QuotaCharged: existing.QuotaCharged, Status: 200}, nil
+		return &UploadResult{Record: existing, URLs: urls, Distribution: recordPolicy.Distribution, Dedup: true, QuotaCharged: existing.QuotaCharged, Status: 200}, nil
 	}
 
 	now := nowUTC()
@@ -583,7 +628,7 @@ func (u *Upload) reuseRecord(req UploadRequest, policy *model.StoragePolicy, def
 		TargetType: "image",
 		TargetID:   &record.ID,
 		Detail: map[string]any{
-			"policy_id":         policy.ID,
+			"policy_id":         recordPolicy.ID,
 			"object_key":        record.ObjectKey,
 			"size":              record.Size,
 			"original_filename": truncate(req.Spooled.Filename, maxAuditFilenameBytes),
@@ -595,7 +640,7 @@ func (u *Upload) reuseRecord(req UploadRequest, policy *model.StoragePolicy, def
 		IP:        req.ClientIP,
 		UserAgent: req.UserAgent,
 	})
-	return &UploadResult{Record: &record, URLs: urls, Dedup: true, QuotaCharged: false, Status: 200}, nil
+	return &UploadResult{Record: &record, URLs: urls, Distribution: recordPolicy.Distribution, Dedup: true, QuotaCharged: false, Status: 200}, nil
 }
 
 // checkPolicyFormats 校验驱动声明的图片格式; 空列表表示不额外限制.
@@ -664,12 +709,52 @@ func (u *Upload) freshUser(userID int64) (*model.User, error) {
 	return &user, nil
 }
 
-// contentRecord 按内容哈希查询本策略下指定用户的记录 (去重判定).
-func (u *Upload) contentRecord(policyID int64, sha256 string, userID int64) (*model.Image, error) {
-	return contentRecordTx(u.db, policyID, sha256, userID)
+// uploadContentQuery 构造内容去重查询: 本地策略共享同一套集合, 远程策略限定当前策略.
+func uploadContentQuery(tx *gorm.DB, policy *model.StoragePolicy) *gorm.DB {
+	query := tx.Model(&model.Image{})
+	if policy.Distribution == model.DistributionLocal {
+		return query.
+			Joins("JOIN storage_policies ON storage_policies.id = images.policy_id").
+			Where("storage_policies.distribution = ?", model.DistributionLocal)
+	}
+	return query.Where("images.policy_id = ?", policy.ID)
 }
 
-// contentRecordTx 在事务内按内容哈希查询当前用户的记录.
+// contentRecordForUpload 按内容哈希查询可复用的记录, 不限定用户.
+func (u *Upload) contentRecordForUpload(policy *model.StoragePolicy, sha256 string) (*model.Image, error) {
+	return contentRecordForUploadTx(u.db, policy, sha256)
+}
+
+func contentRecordForUploadTx(tx *gorm.DB, policy *model.StoragePolicy, sha256 string) (*model.Image, error) {
+	var record model.Image
+	err := uploadContentQuery(tx, policy).
+		Where("images.sha256 = ? AND images.kind = ?", sha256, model.KindImage).
+		Order("images.id ASC").First(&record).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, apperr.ErrInternal.WithMessage(err.Error())
+	}
+	return &record, nil
+}
+
+// contentRecordForUser 按内容哈希与用户查询记录, 用于并发路径冲突确认.
+func (u *Upload) contentRecordForUser(policy *model.StoragePolicy, sha256 string, userID int64) (*model.Image, error) {
+	var record model.Image
+	err := uploadContentQuery(u.db, policy).
+		Where("images.sha256 = ? AND images.kind = ? AND images.user_id = ?", sha256, model.KindImage, userID).
+		Order("images.id ASC").First(&record).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, apperr.ErrInternal.WithMessage(err.Error())
+	}
+	return &record, nil
+}
+
+// contentRecordTx 在事务内按内容哈希查询同一策略下当前用户的记录.
 func contentRecordTx(tx *gorm.DB, policyID int64, sha256 string, userID int64) (*model.Image, error) {
 	var record model.Image
 	err := tx.Where("policy_id = ? AND sha256 = ? AND user_id = ? AND kind = ?",
@@ -684,9 +769,26 @@ func contentRecordTx(tx *gorm.DB, policyID int64, sha256 string, userID int64) (
 	return &record, nil
 }
 
-// recordForKey 查询同一策略下指定对象键的记录; 不存在时返回 nil, nil.
-func (u *Upload) recordForKey(policyID int64, objectKey string) (*model.Image, error) {
-	return recordForKeyTx(u.db, policyID, objectKey)
+// recordAtPath 查询目标路径上的记录: 本地策略共享魔法路径集合, 远程策略按对象键.
+func (u *Upload) recordAtPath(policy *model.StoragePolicy, relPath, objectKey string) (*model.Image, error) {
+	var record model.Image
+	query := u.db.Model(&model.Image{})
+	if policy.Distribution == model.DistributionLocal {
+		query = query.
+			Joins("JOIN storage_policies ON storage_policies.id = images.policy_id").
+			Where("storage_policies.distribution = ?", model.DistributionLocal).
+			Where("images.rel_path = ?", relPath)
+	} else {
+		query = query.Where("images.policy_id = ? AND images.object_key = ?", policy.ID, objectKey)
+	}
+	err := query.Order("images.id ASC").First(&record).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, apperr.ErrInternal.WithMessage(err.Error())
+	}
+	return &record, nil
 }
 
 // recordForKeyTx 在事务内查询同一策略下指定对象键的记录; 不存在时返回 nil, nil.
@@ -732,12 +834,17 @@ func (u *Upload) lockPolicyPath(policyID int64) func() {
 	return lock.Unlock
 }
 
-func (u *Upload) maxPathSequence(policyID int64, prefix, suffix string) (uint64, error) {
+func (u *Upload) maxPathSequence(policy *model.StoragePolicy, prefix, suffix string) (uint64, error) {
 	pattern := escapeLikeLiteral(prefix) + "%" + escapeLikeLiteral(suffix)
-	rows, err := u.db.Model(&model.Image{}).
-		Select("rel_path").
-		Where("policy_id = ? AND rel_path LIKE ? ESCAPE '!'", policyID, pattern).
-		Rows()
+	query := u.db.Model(&model.Image{}).Select("images.rel_path")
+	if policy.Distribution == model.DistributionLocal {
+		query = query.
+			Joins("JOIN storage_policies ON storage_policies.id = images.policy_id").
+			Where("storage_policies.distribution = ?", model.DistributionLocal)
+	} else {
+		query = query.Where("images.policy_id = ?", policy.ID)
+	}
+	rows, err := query.Where("images.rel_path LIKE ? ESCAPE '!'", pattern).Rows()
 	if err != nil {
 		return 0, apperr.ErrInternal.WithMessage("查询递增序号失败: " + err.Error())
 	}

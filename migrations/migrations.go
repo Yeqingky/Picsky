@@ -15,7 +15,7 @@ import (
 )
 
 // schemaVersion 是当前迁移版本, 每次结构变更递增并追加一个迁移函数.
-const schemaVersion = 20
+const schemaVersion = 21
 
 // SchemaMigration 记录已应用的迁移版本.
 type SchemaMigration struct {
@@ -255,6 +255,15 @@ var steps = map[int]func(*gorm.DB) error{
 	20: func(db *gorm.DB) error {
 		// 密钥权限范围 (存储驱动 / 上传).
 		return db.AutoMigrate(&model.APIKey{})
+	},
+	21: func(db *gorm.DB) error {
+		// 存储策略分发模式: 旧数据全部视为远程; 同时建立本地分发路径查询索引.
+		if err := db.AutoMigrate(&model.StoragePolicy{}, &model.Image{}); err != nil {
+			return err
+		}
+		return db.Model(&model.StoragePolicy{}).
+			Where("distribution <> ? OR distribution IS NULL", model.DistributionLocal).
+			Update("distribution", model.DistributionRemote).Error
 	},
 }
 

@@ -42,9 +42,10 @@ var probePNG = []byte{
 
 func init() {
 	storage.Register(storage.Spec{
-		Type:         driverType,
-		Label:        "Cloudreve",
-		Capabilities: []string{"upload", "stat", "delete"},
+		Type:              driverType,
+		Label:             "Cloudreve",
+		Capabilities:      []string{"upload", "stat", "delete"},
+		DistributionModes: []string{storage.DistributionRemote},
 		ConfigFields: []storage.Field{
 			{Name: "endpoint", Label: "服务地址", Required: true, Placeholder: "https://cloudreve.example.com"},
 			{Name: "directory", Label: "目录", Placeholder: "/picsky"},

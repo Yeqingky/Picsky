@@ -59,9 +59,10 @@ var (
 
 func init() {
 	storage.Register(storage.Spec{
-		Type:         driverType,
-		Label:        "异次元店铺系统",
-		Capabilities: []string{"upload"},
+		Type:              driverType,
+		Label:             "异次元店铺系统",
+		Capabilities:      []string{"upload"},
+		DistributionModes: []string{storage.DistributionRemote},
 		ConfigFields: []storage.Field{
 			{Name: "endpoint", Label: "站点地址", Required: true, Placeholder: "https://example.com/"},
 			{Name: "auto_login", Label: "自动登录", Type: "switch"},

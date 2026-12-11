@@ -308,6 +308,9 @@ func (s *Server) mountFrontend(router *gin.Engine) {
 			c.JSON(http.StatusNotFound, apperr.ErrNotFound)
 			return
 		}
+		if s.serveDistribution(c) {
+			return
+		}
 		if !web.Available() {
 			c.Data(http.StatusServiceUnavailable, "text/html; charset=utf-8", []byte(frontendMissingPage))
 			return
@@ -352,6 +355,7 @@ type urlDTO struct {
 type policyMeta struct {
 	Name         string
 	Type         string
+	Distribution string
 	Capabilities []string
 	URLs         []model.PolicyURL
 	DefaultURL   string
@@ -440,7 +444,7 @@ func (s *Server) metaFor(policyIDs []int64) (map[int64]*policyMeta, error) {
 		return nil, apperr.ErrInternal.WithMessage(err.Error())
 	}
 	for _, policy := range policies {
-		meta := &policyMeta{Name: policy.Name, Type: policy.Type, Capabilities: []string{}, URLs: []model.PolicyURL{}}
+		meta := &policyMeta{Name: policy.Name, Type: policy.Type, Distribution: policy.Distribution, Capabilities: []string{}, URLs: []model.PolicyURL{}}
 		if spec, ok := storage.SpecOf(policy.Type); ok {
 			meta.Capabilities = spec.Capabilities
 		}
@@ -551,13 +555,21 @@ func (s *Server) toImageDTOs(records []model.Image) ([]imageDTO, error) {
 // toUploadDTO 组装上传响应.
 func (s *Server) toUploadDTO(result *service.UploadResult) uploadDTO {
 	record := result.Record
-	meta := &policyMeta{Name: "", URLs: result.URLs}
+	meta := &policyMeta{Name: "", URLs: result.URLs, Distribution: result.Distribution}
+	url := record.URL
+	if result.Distribution == model.DistributionLocal && len(meta.URLs) > 0 {
+		relPath := strings.Trim(record.RelPath, "/")
+		if relPath == "" {
+			relPath = record.ObjectKey
+		}
+		url = storage.JoinURL(meta.URLs[0].URL, relPath)
+	}
 	return uploadDTO{
 		ID:               record.ID,
 		PolicyID:         record.PolicyID,
 		RelPath:          record.RelPath,
 		ObjectKey:        record.ObjectKey,
-		URL:              record.URL,
+		URL:              url,
 		URLs:             s.urlsFor(meta, record.RelPath),
 		Hashes:           hashDTO{MD5: record.MD5, SHA256: record.SHA256, SHA512: record.SHA512},
 		Size:             record.Size,

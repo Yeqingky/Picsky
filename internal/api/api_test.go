@@ -1220,6 +1220,106 @@ func TestImageURLUsesCurrentWebDAVDefaultDomain(t *testing.T) {
 	}
 }
 
+func TestLocalDistributionRouteAndCustomDomains(t *testing.T) {
+	s := newServer(t)
+	_, cookie := s.registerAndLogin("localadmin", "localadmin@example.com", "password123")
+	if err := s.svc.Settings.Update(map[string]string{
+		"site_url":          "https://picsky.example.com",
+		"distribution_path": "/i",
+	}); err != nil {
+		t.Fatalf("配置站点地址失败: %v", err)
+	}
+
+	created := s.json(http.MethodPost, "/api/internal/admin/policies", map[string]any{
+		"name":            "本地 WebDAV",
+		"type":            "webdav",
+		"distribution":    "local",
+		"enabled":         true,
+		"path_template":   "{md5:2}/{md5}.{ext}",
+		"conflict_policy": "rename",
+		"config":          map[string]string{"endpoint": s.svc.Cfg.DBDSN},
+		"urls": []map[string]any{
+			{"alias": "站点", "url": "https://picsky.example.com/i", "is_default": true},
+			{"alias": "反代", "url": "https://example.com/", "is_default": false},
+		},
+	}, []*http.Cookie{cookie})
+	if created.Status != http.StatusCreated {
+		t.Fatalf("创建本地策略失败: %d %s", created.Status, string(created.Body))
+	}
+	view := s.decode(created)
+	policyID := int64(view["id"].(float64))
+	if view["distribution"] != "local" {
+		t.Errorf("策略分发模式 = %v, 期望 local", view["distribution"])
+	}
+	modes, ok := view["distribution_modes"].([]any)
+	if !ok || len(modes) != 2 {
+		t.Errorf("WebDAV 应声明本地与远程分发模式: %v", view["distribution_modes"])
+	}
+
+	content := pngContent(t, 41)
+	uploaded := s.upload("/api/internal/upload", "local.png", content, map[string]string{
+		"policy_id": fmt.Sprint(policyID),
+	}, map[string]string{}, []*http.Cookie{cookie})
+	if uploaded.Status != http.StatusCreated {
+		t.Fatalf("本地分发上传失败: %d %s", uploaded.Status, string(uploaded.Body))
+	}
+	payload := s.decode(uploaded)
+	relPath, _ := payload["rel_path"].(string)
+	if relPath == "" {
+		t.Fatalf("上传响应缺少 rel_path: %v", payload)
+	}
+	if payload["url"] != "https://picsky.example.com/i/"+relPath {
+		t.Errorf("上传 url = %v, 期望站点分发路径", payload["url"])
+	}
+	urls, ok := payload["urls"].([]any)
+	if !ok || len(urls) != 2 {
+		t.Fatalf("分发域名列表 = %v", payload["urls"])
+	}
+	custom := urls[1].(map[string]any)
+	if custom["url"] != "https://example.com/"+relPath {
+		t.Errorf("自定义域名应直接拼接路径: %v", custom["url"])
+	}
+
+	var record model.Image
+	if err := s.db.First(&record, int64(payload["id"].(float64))).Error; err != nil {
+		t.Fatalf("读取本地记录失败: %v", err)
+	}
+	if !strings.HasPrefix(record.URL, s.svc.Cfg.DBDSN+"/") {
+		t.Errorf("数据库应保存驱动访问链接: %q", record.URL)
+	}
+
+	served := s.raw(http.MethodGet, "/i/"+relPath, nil, nil, nil)
+	if served.Status != http.StatusOK {
+		t.Fatalf("本地分发路由失败: %d %s", served.Status, string(served.Body))
+	}
+	if !bytes.Equal(served.Body, content) {
+		t.Error("本地分发返回内容与上传不一致")
+	}
+	if contentType := served.Header.Get("Content-Type"); !strings.HasPrefix(contentType, "image/png") {
+		t.Errorf("本地分发 Content-Type = %q", contentType)
+	}
+
+	head := s.raw(http.MethodHead, "/i/"+relPath, nil, nil, nil)
+	if head.Status != http.StatusOK || len(head.Body) != 0 {
+		t.Errorf("HEAD 响应不应返回正文: status=%d body=%d", head.Status, len(head.Body))
+	}
+
+	if err := s.svc.Settings.Update(map[string]string{"distribution_path": "/img"}); err != nil {
+		t.Fatalf("更新分发路径失败: %v", err)
+	}
+	servedAtNewPath := s.raw(http.MethodGet, "/img/"+relPath, nil, nil, nil)
+	if servedAtNewPath.Status != http.StatusOK || !bytes.Equal(servedAtNewPath.Body, content) {
+		t.Errorf("自定义分发路径未生效: %d", servedAtNewPath.Status)
+	}
+	detail := s.json(http.MethodGet, fmt.Sprintf("/api/internal/images/%d", record.ID), nil, []*http.Cookie{cookie})
+	if detail.Status != http.StatusOK {
+		t.Fatalf("读取图片详情失败: %d %s", detail.Status, string(detail.Body))
+	}
+	if url := s.decode(detail)["url"]; url != "https://picsky.example.com/img/"+relPath {
+		t.Errorf("修改分发路径后图片 url = %v", url)
+	}
+}
+
 func TestUploadImages(t *testing.T) {
 	s := newServer(t)
 	cookie, policyID := s.bootstrap()

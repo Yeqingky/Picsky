@@ -23,6 +23,12 @@ var (
 // Capability 是后端能力位.
 type Capability uint16
 
+// 分发模式: 本地由 Picsky 分发, 远程使用后端直链.
+const (
+	DistributionLocal  = "local"
+	DistributionRemote = "remote"
+)
+
 // 能力集合, 与 docs/storage-policy.md 第 3.1 节一致.
 const (
 	CapUpload    Capability = 1 << iota // 上传对象
@@ -133,6 +139,9 @@ type Spec struct {
 	Capabilities []string `json:"capabilities"`
 	ConfigFields []Field  `json:"config_fields"`
 	SecretFields []Field  `json:"secret_fields"`
+	// DistributionModes 是驱动支持的分发模式: local (经 Picsky 分发) 与 remote (后端直链).
+	// 每个驱动至少声明一种, 策略创建时从中选择.
+	DistributionModes []string `json:"distribution_modes"`
 	// URLFromBackend 表示驱动在后端分配最终直链, 策略默认不配置分发域名,
 	// 上传后以驱动返回的 URL 与路径作为记录直链与相对路径.
 	URLFromBackend bool `json:"url_from_backend"`
@@ -148,10 +157,17 @@ type Spec struct {
 	// Thumbnail 由声明 thumbnail 能力的驱动提供: 输入记录直链, 返回远端缩略图直链.
 	Thumbnail func(originalURL string) (string, bool) `json:"-"`
 	caps      Capability
+	modes     map[string]struct{}
 }
 
 // Has 判断驱动是否声明某能力.
 func (s Spec) Has(cap Capability) bool { return s.caps.Has(cap) }
+
+// SupportsDistribution 判断驱动是否支持指定分发模式.
+func (s Spec) SupportsDistribution(mode string) bool {
+	_, ok := s.modes[mode]
+	return ok
+}
 
 // PutResult 是写入结果.
 // URL 非空表示后端分配了最终直链, 上层用它作为记录 URL;
@@ -188,6 +204,12 @@ type ScanChecker interface {
 	CheckScan(ctx context.Context) error
 }
 
+// FileURLProvider 是本地分发驱动的可选接口: 返回对象的访问链接.
+// 链接只保存到记录中; Picsky 分发时通过 Read 获取内容, 不直接访问该链接.
+type FileURLProvider interface {
+	FileURL(key string) (string, error)
+}
+
 // Factory 由驱动实现, 用于实例化 Adapter.
 type Factory func(opts Options) (Adapter, error)
 
@@ -214,12 +236,33 @@ func Register(spec Spec, factory Factory) {
 	if !caps.Has(CapThumbnail) && spec.Thumbnail != nil {
 		panic("storage: 提供缩略图转换函数必须声明 thumbnail 能力: " + spec.Type)
 	}
+	if len(spec.DistributionModes) == 0 {
+		panic("storage: 驱动必须声明至少一种分发模式: " + spec.Type)
+	}
+	spec.modes = make(map[string]struct{}, len(spec.DistributionModes))
+	for _, mode := range spec.DistributionModes {
+		switch mode {
+		case DistributionLocal, DistributionRemote:
+		default:
+			panic("storage: 未知分发模式: " + mode)
+		}
+		if _, duplicate := spec.modes[mode]; duplicate {
+			panic("storage: 驱动分发模式重复: " + spec.Type + " / " + mode)
+		}
+		spec.modes[mode] = struct{}{}
+	}
+	if _, local := spec.modes[DistributionLocal]; local && !caps.Has(CapRead) {
+		panic("storage: 本地分发驱动必须声明 read 能力: " + spec.Type)
+	}
 	spec.caps = caps
 	for i := range spec.ConfigFields {
 		spec.ConfigFields[i].Secret = false
 	}
 	for i := range spec.SecretFields {
 		spec.SecretFields[i].Secret = true
+	}
+	if spec.DistributionModes == nil {
+		spec.DistributionModes = []string{}
 	}
 	registry[spec.Type] = struct {
 		spec    Spec

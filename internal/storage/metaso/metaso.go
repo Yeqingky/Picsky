@@ -49,13 +49,14 @@ var probePNG = []byte{
 
 func init() {
 	storage.Register(storage.Spec{
-		Type:           driverType,
-		Label:          "秘塔",
-		Capabilities:   []string{"upload"},
-		ConfigFields:   []storage.Field{},
-		SecretFields:   []storage.Field{},
-		URLFromBackend: true,
-		MaxFileSize:    maxFileSize,
+		Type:              driverType,
+		Label:             "秘塔",
+		Capabilities:      []string{"upload"},
+		DistributionModes: []string{storage.DistributionRemote},
+		ConfigFields:      []storage.Field{},
+		SecretFields:      []storage.Field{},
+		URLFromBackend:    true,
+		MaxFileSize:       maxFileSize,
 	}, newAdapter)
 }
 

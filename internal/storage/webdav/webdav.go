@@ -1,5 +1,6 @@
 // Package webdav 实现通用 WebDAV 存储驱动 (OpenList / Alist / 坚果云等).
-// WebDAV 只作内部存储通道, 对外直链由分发域名拼接, 与本驱动的匿名读配置无关.
+// WebDAV 只作内部存储通道: 远程分发时对外直链由分发域名拼接;
+// 本地分发时由 Picsky 通过 /i 路由读取对象内容并分发, 与本驱动的匿名读配置无关.
 package webdav
 
 import (
@@ -25,9 +26,10 @@ const maxListObjects = 200000
 
 func init() {
 	storage.Register(storage.Spec{
-		Type:         driverType,
-		Label:        "WebDAV",
-		Capabilities: []string{"upload", "delete", "overwrite", "stat", "list", "read", "mkdir"},
+		Type:              driverType,
+		Label:             "WebDAV",
+		Capabilities:      []string{"upload", "delete", "overwrite", "stat", "list", "read", "mkdir"},
+		DistributionModes: []string{storage.DistributionLocal, storage.DistributionRemote},
 		ConfigFields: []storage.Field{
 			{Name: "endpoint", Label: "服务地址", Required: true, Placeholder: "https://example.com/dav"},
 		},
@@ -78,6 +80,14 @@ func (a *adapter) Type() string { return driverType }
 
 func (a *adapter) Capabilities() storage.Capability {
 	return storage.CapUpload | storage.CapDelete | storage.CapOverwrite | storage.CapStat | storage.CapList | storage.CapRead | storage.CapMkdir
+}
+
+// FileURL 返回对象在 WebDAV 上的访问链接; 仅在本地分发模式下由上层保存到记录.
+func (a *adapter) FileURL(key string) (string, error) {
+	if err := storage.ValidateObjectKey(key); err != nil {
+		return "", err
+	}
+	return a.url(key), nil
 }
 
 // url 拼出对象键对应的绝对地址, 逐段转义.

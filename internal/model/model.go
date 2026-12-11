@@ -35,6 +35,12 @@ const (
 	ConflictSkip   = "skip"
 )
 
+// 分发模式.
+const (
+	DistributionLocal  = "local"
+	DistributionRemote = "remote"
+)
+
 // 维护任务类型.
 const (
 	TaskObjectDelete   = "object_delete"
@@ -79,6 +85,7 @@ type StoragePolicy struct {
 	ID               int64  `gorm:"primaryKey;autoIncrement" json:"id"`
 	Name             string `gorm:"size:64;not null;uniqueIndex" json:"name"`
 	Type             string `gorm:"size:32;not null" json:"type"`
+	Distribution     string `gorm:"size:8;not null;default:'remote'" json:"distribution"`
 	Enabled          bool   `gorm:"not null" json:"enabled"`
 	PathTemplate     string `gorm:"size:255;not null" json:"path_template"`
 	ConflictPolicy   string `gorm:"size:16;not null;default:'rename'" json:"conflict_policy"`
@@ -144,7 +151,7 @@ type Image struct {
 	ID               int64     `gorm:"primaryKey;autoIncrement" json:"id"`
 	UserID           int64     `gorm:"not null;index:idx_images_user_kind_created,priority:1;index:idx_images_user_sha256,priority:1" json:"user_id"`
 	PolicyID         int64     `gorm:"not null;index:idx_images_policy_object,priority:1" json:"policy_id"`
-	RelPath          string    `gorm:"size:512;not null" json:"rel_path"`
+	RelPath          string    `gorm:"size:512;not null;index:idx_images_rel_path" json:"rel_path"`
 	ObjectKey        string    `gorm:"size:512;not null;index:idx_images_policy_object,priority:2" json:"object_key"`
 	MD5              string    `gorm:"size:32;not null" json:"md5"`
 	SHA1             string    `gorm:"size:40;not null" json:"sha1"`

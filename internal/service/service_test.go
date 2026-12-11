@@ -36,6 +36,7 @@ import (
 	"github.com/yeqingky/Picsky/internal/storage"
 	"github.com/yeqingky/Picsky/migrations"
 
+	_ "github.com/yeqingky/Picsky/internal/storage/ftp"
 	_ "github.com/yeqingky/Picsky/internal/storage/webdav"
 )
 
@@ -2644,5 +2645,172 @@ func TestLoginDoesNotAcceptLegacyUsernameAsEmail(t *testing.T) {
 	}
 	if loggedIn.ID != target.ID {
 		t.Fatalf("邮箱登录应解析到邮箱所有者 ID %d, 实际 %d", target.ID, loggedIn.ID)
+	}
+}
+
+func (f *fixture) createLocalPolicy(name string) *model.StoragePolicy {
+	f.t.Helper()
+	policy, err := f.svc.Policies.Create(service.PolicyInput{
+		Name:           name,
+		Type:           "webdav",
+		Distribution:   model.DistributionLocal,
+		Enabled:        new(true),
+		PathTemplate:   "{md5:2}/{md5}.{ext}",
+		ConflictPolicy: model.ConflictRename,
+		Config:         map[string]string{"endpoint": f.davEndpoint()},
+	}, f.admin, "127.0.0.1", "test-agent")
+	if err != nil {
+		f.t.Fatalf("创建本地策略失败: %v", err)
+	}
+	return policy
+}
+
+func TestLocalPolicyDistributionAndSharedDedup(t *testing.T) {
+	f := newFixture(t)
+	if err := f.svc.Settings.Update(map[string]string{
+		"site_url":          "https://picsky.example.com",
+		"distribution_path": "/i",
+	}); err != nil {
+		t.Fatalf("配置站点地址失败: %v", err)
+	}
+
+	firstPolicy := f.createLocalPolicy("本地一")
+	secondPolicy := f.createLocalPolicy("本地二")
+	if firstPolicy.Distribution != model.DistributionLocal {
+		t.Fatalf("分发模式 = %q, 期望 local", firstPolicy.Distribution)
+	}
+	urls, err := f.svc.Policies.URLs(firstPolicy.ID)
+	if err != nil {
+		t.Fatalf("读取分发域名失败: %v", err)
+	}
+	if len(urls) != 1 || urls[0].URL != "https://picsky.example.com/i" || !urls[0].IsDefault {
+		t.Fatalf("本地默认分发域名不正确: %+v", urls)
+	}
+
+	content := pngBytes(t, 71, 8, 8)
+	first := f.mustUpload(f.admin, &firstPolicy.ID, "first.png", content)
+	if first.Distribution != model.DistributionLocal {
+		t.Fatalf("上传结果分发模式 = %q", first.Distribution)
+	}
+	if !strings.HasPrefix(first.Record.URL, f.davEndpoint()+"/") {
+		t.Errorf("本地记录应保存驱动访问链接, 实际 %q", first.Record.URL)
+	}
+	if strings.Contains(first.Record.URL, "picsky.example.com") {
+		t.Errorf("记录 URL 不应写入分发域名: %q", first.Record.URL)
+	}
+
+	// 本地策略共用一套魔法路径与内容去重集合: 同内容上传到另一策略复用原记录.
+	second := f.mustUpload(f.admin, &secondPolicy.ID, "second.png", content)
+	if !second.Dedup || second.Record.PolicyID != firstPolicy.ID {
+		t.Fatalf("本地策略应共享去重集合: dedup=%v policy=%d", second.Dedup, second.Record.PolicyID)
+	}
+	if f.recordsFor(secondPolicy.ID) != 0 {
+		t.Fatal("共享去重不应在目标策略下新建记录")
+	}
+
+	// 不同内容仍写入目标策略.
+	third := f.mustUpload(f.admin, &secondPolicy.ID, "third.png", pngBytes(t, 72, 8, 8))
+	if third.Record.PolicyID != secondPolicy.ID {
+		t.Fatalf("不同内容应写入目标策略, 实际 %d", third.Record.PolicyID)
+	}
+}
+
+func TestLocalPolicyDistributionImmutableAndDefaultURLSync(t *testing.T) {
+	f := newFixture(t)
+	if err := f.svc.Settings.Update(map[string]string{
+		"site_url":          "https://picsky.example.com",
+		"distribution_path": "/i",
+	}); err != nil {
+		t.Fatalf("配置站点地址失败: %v", err)
+	}
+	policy := f.createLocalPolicy("本地同步")
+
+	if err := f.svc.Settings.Update(map[string]string{
+		"site_url":          "https://new.example.com",
+		"distribution_path": "/img",
+	}); err != nil {
+		t.Fatalf("更新站点地址与分发路径失败: %v", err)
+	}
+	urls, err := f.svc.Policies.URLs(policy.ID)
+	if err != nil {
+		t.Fatalf("读取分发域名失败: %v", err)
+	}
+	if len(urls) != 1 || urls[0].URL != "https://new.example.com/img" {
+		t.Fatalf("默认分发域名未随站点地址同步: %+v", urls)
+	}
+
+	if _, err := f.svc.Policies.Update(policy.ID, service.PolicyInput{
+		Distribution: model.DistributionRemote,
+	}, f.admin, "127.0.0.1", "test-agent"); err == nil || !strings.Contains(err.Error(), "分发模式创建后不可修改") {
+		t.Fatalf("修改分发模式应被拒绝, 实际 %v", err)
+	}
+
+	if _, err := f.svc.Policies.Create(service.PolicyInput{
+		Name:           "FTP 本地",
+		Type:           "ftp",
+		Distribution:   model.DistributionLocal,
+		Enabled:        new(true),
+		PathTemplate:   "{md5:2}/{md5}.{ext}",
+		ConflictPolicy: model.ConflictRename,
+		Config:         map[string]string{"endpoint": "ftp.example.com:21"},
+	}, f.admin, "127.0.0.1", "test-agent"); err == nil || !strings.Contains(err.Error(), "不支持所选分发模式") {
+		t.Fatalf("仅远程驱动应拒绝本地分发, 实际 %v", err)
+	}
+}
+
+func TestLocalPolicySharedMagicPathCollision(t *testing.T) {
+	f := newFixture(t)
+	if err := f.svc.Settings.Update(map[string]string{
+		"site_url":          "https://picsky.example.com",
+		"distribution_path": "/i",
+	}); err != nil {
+		t.Fatalf("配置站点地址失败: %v", err)
+	}
+	create := func(name string) *model.StoragePolicy {
+		policy, err := f.svc.Policies.Create(service.PolicyInput{
+			Name:           name,
+			Type:           "webdav",
+			Distribution:   model.DistributionLocal,
+			Enabled:        new(true),
+			PathTemplate:   "{md5:1}/{ext}.{ext}",
+			ConflictPolicy: model.ConflictRename,
+			Config:         map[string]string{"endpoint": f.davEndpoint()},
+		}, f.admin, "127.0.0.1", "test-agent")
+		if err != nil {
+			t.Fatalf("创建本地策略失败: %v", err)
+		}
+		return policy
+	}
+	firstPolicy := create("本地路径一")
+	secondPolicy := create("本地路径二")
+
+	firstContent := pngBytes(t, 81, 4, 4)
+	firstSum := md5.Sum(firstContent)
+	secondContent := []byte(nil)
+	for seed := 82; ; seed++ {
+		candidate := pngBytes(t, seed, 4, 4)
+		sum := md5.Sum(candidate)
+		if sum[0]>>4 == firstSum[0]>>4 {
+			secondContent = candidate
+			break
+		}
+		if seed > 2000 {
+			t.Fatal("未能生成相同 MD5 前缀的测试图片")
+		}
+	}
+
+	first := f.mustUpload(f.admin, &firstPolicy.ID, "first.png", firstContent)
+	second := f.mustUpload(f.admin, &secondPolicy.ID, "second.png", secondContent)
+	if second.Dedup {
+		t.Fatalf("不同内容不应命中内容去重: %+v", second.Record)
+	}
+	if second.Record.PolicyID != secondPolicy.ID {
+		t.Fatalf("不同内容应写入目标策略, 实际 %d", second.Record.PolicyID)
+	}
+	if second.Record.RelPath == first.Record.RelPath {
+		t.Fatalf("本地策略应共用魔法路径集合, 冲突后路径仍为 %q", second.Record.RelPath)
+	}
+	if !strings.HasSuffix(second.Record.RelPath, "-1.png") {
+		t.Errorf("本地魔法路径冲突应追加 -1 后缀, 实际 %q", second.Record.RelPath)
 	}
 }

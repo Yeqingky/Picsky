@@ -63,6 +63,7 @@ type PolicyInput struct {
 	Name             string  `json:"name"`
 	Hint             *string `json:"hint"`
 	Type             string  `json:"type"`
+	Distribution     string  `json:"distribution"`
 	Enabled          *bool   `json:"enabled"`
 	PathTemplate     string  `json:"path_template"`
 	ConflictPolicy   string  `json:"conflict_policy"`
@@ -92,6 +93,7 @@ type PolicyView struct {
 	*model.StoragePolicy
 	URLs              []model.PolicyURL `json:"urls"`
 	Capabilities      []string          `json:"capabilities"`
+	DistributionModes []string          `json:"distribution_modes"`
 	ConfigValues      map[string]string `json:"config"`
 	Secrets           map[string]string `json:"secrets,omitempty"`
 	SecretsPresent    bool              `json:"secrets_present"`
@@ -250,10 +252,15 @@ func (p *Policies) View(policy *model.StoragePolicy) (*PolicyView, error) {
 	if policy.Type == "cloudreve" {
 		loginReady = strings.TrimSpace(secrets["refresh_token"]) != ""
 	}
+	modes := spec.DistributionModes
+	if modes == nil {
+		modes = []string{}
+	}
 	view := &PolicyView{
 		StoragePolicy:     policy,
 		URLs:              urls,
 		Capabilities:      spec.Capabilities,
+		DistributionModes: modes,
 		ConfigValues:      config,
 		Secrets:           secrets,
 		SecretsPresent:    strings.TrimSpace(policy.Secrets) != "",
@@ -428,6 +435,33 @@ func (p *Policies) Validate(in *PolicyInput, policy *model.StoragePolicy) error 
 	if !spec.Has(storage.CapUpload) {
 		return apperr.ErrInvalidRequest.WithMessage("存储后端未声明上传能力")
 	}
+	mode := strings.TrimSpace(in.Distribution)
+	if policy != nil {
+		current := strings.TrimSpace(policy.Distribution)
+		if current == "" {
+			current = model.DistributionRemote
+		}
+		if mode == "" {
+			mode = current
+		}
+		if mode != current {
+			return apperr.ErrInvalidRequest.WithMessage("分发模式创建后不可修改")
+		}
+	} else if mode == "" {
+		mode = model.DistributionRemote
+	}
+	switch mode {
+	case model.DistributionLocal, model.DistributionRemote:
+	default:
+		return apperr.ErrInvalidRequest.WithMessage("未知分发模式: " + mode)
+	}
+	if !spec.SupportsDistribution(mode) {
+		return apperr.ErrInvalidRequest.WithMessage("该存储驱动不支持所选分发模式")
+	}
+	if mode == model.DistributionLocal && !spec.Has(storage.CapRead) {
+		return apperr.ErrInvalidRequest.WithMessage("该存储驱动不支持本地分发")
+	}
+	in.Distribution = mode
 	if in.MaxFileSizeBytes != nil {
 		limit := *in.MaxFileSizeBytes
 		if limit < 0 {
@@ -455,7 +489,7 @@ func (p *Policies) Validate(in *PolicyInput, policy *model.StoragePolicy) error 
 		if in.ConflictPolicy == "" {
 			in.ConflictPolicy = model.ConflictRename
 		}
-		if len(in.URLs) > 0 && !spec.URLPrefixOverride {
+		if in.Distribution == model.DistributionRemote && len(in.URLs) > 0 && !spec.URLPrefixOverride {
 			return apperr.ErrInvalidRequest.WithMessage("该后端由服务端返回直链, 不支持分发域名")
 		}
 	}
@@ -581,7 +615,19 @@ func (p *Policies) Validate(in *PolicyInput, policy *model.StoragePolicy) error 
 			return apperr.ErrInvalidRequest.WithMessage("Cloudreve 策略需要先在策略编辑页登录才能启用")
 		}
 	}
-	if !spec.URLFromBackend && len(in.URLs) == 0 {
+	if mode == model.DistributionLocal && len(in.URLs) == 0 {
+		if policy == nil {
+			defaultURL := p.settings.LocalDistributionURL()
+			if defaultURL == "" {
+				return apperr.ErrInvalidRequest.WithMessage("本地分发需要配置站点地址或至少一个分发域名")
+			}
+			in.URLs = []URLInput{{Alias: "默认", URL: defaultURL, IsDefault: true}}
+		}
+	}
+	if in.Distribution == model.DistributionLocal && len(in.URLs) == 0 {
+		return apperr.ErrInvalidRequest.WithMessage("本地分发需要至少一个分发域名")
+	}
+	if in.Distribution == model.DistributionRemote && !spec.URLFromBackend && len(in.URLs) == 0 {
 		return apperr.ErrInvalidRequest.WithMessage("至少配置一个分发域名")
 	}
 	defaultCount := 0
@@ -666,6 +712,7 @@ func (p *Policies) Create(in PolicyInput, actor *Principal, ip, userAgent string
 	policy := model.StoragePolicy{
 		Name:             in.Name,
 		Type:             in.Type,
+		Distribution:     in.Distribution,
 		Enabled:          enabled,
 		PathTemplate:     in.PathTemplate,
 		ConflictPolicy:   in.ConflictPolicy,
@@ -850,6 +897,7 @@ func (p *Policies) Update(id int64, in PolicyInput, actor *Principal, ip, userAg
 	updates := map[string]any{
 		"name":                in.Name,
 		"type":                in.Type,
+		"distribution":        in.Distribution,
 		"enabled":             enabled,
 		"hint":                hint,
 		"path_template":       in.PathTemplate,
@@ -1247,9 +1295,35 @@ func (p *Policies) ScanListed(ctx context.Context, policyID, ownerID int64, keys
 	return result, nil
 }
 
+// localFileAccessURL 返回本地分发对象的访问链接; 优先使用驱动写入结果, 否则读取驱动能力.
+func localFileAccessURL(adapter storage.Adapter, key string, result storage.PutResult) (string, error) {
+	if value := strings.TrimSpace(result.URL); value != "" {
+		return value, nil
+	}
+	provider, ok := adapter.(storage.FileURLProvider)
+	if !ok {
+		return "", errors.New("存储驱动未提供本地文件访问链接")
+	}
+	value, err := provider.FileURL(key)
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(value) == "" {
+		return "", errors.New("存储驱动返回的本地文件访问链接为空")
+	}
+	return value, nil
+}
+
 // scanObject 读取单个外部对象并入库; 返回入库记录.
 func (p *Policies) scanObject(ctx context.Context, adapter storage.Adapter, policy *model.StoragePolicy, key, defaultURL string, ownerID int64) (*model.Image, error) {
 	recordURL := storage.JoinURL(defaultURL, key)
+	if policy.Distribution == model.DistributionLocal {
+		accessURL, accessErr := localFileAccessURL(adapter, key, storage.PutResult{})
+		if accessErr != nil {
+			return nil, accessErr
+		}
+		recordURL = accessURL
+	}
 	reader, err := adapter.Read(ctx, key)
 	if err != nil {
 		return nil, err

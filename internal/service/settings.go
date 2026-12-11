@@ -63,6 +63,33 @@ func (s *Settings) String(key string) string {
 	return s.values[key]
 }
 
+// DistributionPath 返回规范化后的本地分发路径.
+func (s *Settings) DistributionPath() string {
+	normalized, err := storage.NormalizeDistributionPath(s.String("distribution_path"))
+	if err != nil {
+		return "/i"
+	}
+	return normalized
+}
+
+// LocalDistributionURL 返回站点地址与分发路径拼接的默认本地分发域名.
+// 站点地址未配置时返回空串.
+func (s *Settings) LocalDistributionURL() string {
+	return localDistributionURL(s.String("site_url"), s.DistributionPath())
+}
+
+func localDistributionURL(siteURL, distributionPath string) string {
+	site, err := storage.NormalizeURLBase(siteURL)
+	if err != nil {
+		return ""
+	}
+	path, err := storage.NormalizeDistributionPath(distributionPath)
+	if err != nil {
+		return ""
+	}
+	return site + path
+}
+
 // Bool 返回布尔设置值.
 func (s *Settings) Bool(key string, def bool) bool {
 	raw := strings.TrimSpace(s.String(key))
@@ -208,10 +235,19 @@ func (s *Settings) Update(values map[string]string) error {
 			}
 		}
 	}
+	oldDefaultURL := s.LocalDistributionURL()
 	prepared := make(map[string]string, len(values)+len(clearSecrets))
 	for key, value := range values {
 		if _, known := migrations.DefaultSettings[key]; !known {
 			return apperr.ErrInvalidRequest.WithMessage("未知设置项: " + key)
+		}
+		if key == "distribution_path" {
+			normalized, err := storage.NormalizeDistributionPath(value)
+			if err != nil {
+				return apperr.ErrInvalidRequest.WithMessage(err.Error())
+			}
+			prepared[key] = normalized
+			continue
 		}
 		if key == clientip.SettingKey {
 			source := clientip.NormalizeSource(value)
@@ -273,18 +309,51 @@ func (s *Settings) Update(values map[string]string) error {
 	for secret := range clearSecrets {
 		prepared[secret] = ""
 	}
+	newSiteURL := s.String("site_url")
+	if value, ok := values["site_url"]; ok {
+		newSiteURL = strings.TrimSpace(value)
+	}
+	newDistributionPath := s.DistributionPath()
+	if value, ok := prepared["distribution_path"]; ok {
+		newDistributionPath = value
+	}
+	newDefaultURL := localDistributionURL(newSiteURL, newDistributionPath)
+
 	now := nowUTC()
 	rows := make([]model.Setting, 0, len(prepared))
 	for key, value := range prepared {
 		rows = append(rows, model.Setting{Key: key, Value: value, UpdatedAt: now})
 	}
-	if err := s.db.Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "key"}},
-		DoUpdates: clause.AssignmentColumns([]string{"value", "updated_at"}),
-	}).Create(&rows).Error; err != nil {
+	if err := s.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "key"}},
+			DoUpdates: clause.AssignmentColumns([]string{"value", "updated_at"}),
+		}).Create(&rows).Error; err != nil {
+			return err
+		}
+		return updateLocalDistributionURLs(tx, oldDefaultURL, newDefaultURL)
+	}); err != nil {
 		return fmt.Errorf("写入系统设置失败: %w", err)
 	}
 	return s.Reload()
+}
+
+// updateLocalDistributionURLs 在站点地址或分发路径变化后同步本地策略的默认分发域名.
+// 只更新值等于旧默认域名的行, 用户自行填写的自定义域名保持不变.
+func updateLocalDistributionURLs(tx *gorm.DB, oldURL, newURL string) error {
+	if oldURL == "" || newURL == "" || oldURL == newURL {
+		return nil
+	}
+	localPolicies := tx.Model(&model.StoragePolicy{}).
+		Select("id").
+		Where("distribution = ?", model.DistributionLocal)
+	result := tx.Model(&model.PolicyURL{}).
+		Where("url = ? AND policy_id IN (?)", oldURL, localPolicies).
+		Update("url", newURL)
+	if result.Error != nil {
+		return fmt.Errorf("更新本地分发默认域名失败: %w", result.Error)
+	}
+	return nil
 }
 
 // checkFileSizeLimitChange 校验系统单文件上限下调后不会低于已有用户组或策略的上限.

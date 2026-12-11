@@ -15,9 +15,10 @@ Picsky 是运行在服务器上的图片上传中间层与管理系统, 通过 W
    - API 密钥只能在网页 API 中管理; 密钥权限仅 `drivers` (固定授予, 允许读取存储驱动与可用存储策略) 与 `upload` (创建时默认授予, 可取消).
 2. 不新增图片本地存储能力
    - 禁止引入本地文件系统存储驱动.
+   - 本地分发模式仍将对象写入外部存储, 仅由 Picsky 读取并分发, 不属于本地图片存储.
    - 临时缓冲文件只允许存在于上传处理期间, 必须在处理结束后删除.
 3. 接口必须认证
-   - 除健康检查, 登录与注册外, 所有接口必须认证.
+   - 除健康检查, 登录, 注册与本地分发路由外, 所有接口必须认证.
 
 ## 目录结构
 
@@ -49,7 +50,7 @@ Picsky/
 |   |   |-- metaso/    秘塔驱动 (固定地址与公开前缀, 无配置, 仅上传)
 |   |   |-- oneimg/    初春图床驱动 (站点地址与 Token, 可选存储桶, 上传与远端缩略图)
 |   |   |-- sobot/     Sobot 驱动 (固定租户, 无配置, 仅上传)
-|   |   `-- webdav/    WebDAV 驱动 (v1)
+|   |   `-- webdav/    WebDAV 驱动 (本地 / 远程分发, 本地经 /i 读取)
 |   `-- web/        go:embed 前端产物 (build/ 由 scripts/build.sh 生成)
 |-- migrations/     数据库迁移与默认设置
 |-- scripts/        构建脚本
@@ -70,7 +71,7 @@ Picsky/
 - GitHub Actions 容器工作流仅在 `vX.Y.Z` tag push 时构建并发布 `ghcr.io/yeqingky/picsky:<版本 tag>` 与 `latest`; 分支 push 与 PR 不构建; GHCR 认证使用 `GITHUB_TOKEN`.
 - `gitea-mirror` 工作流在 push 与手动触发时把分支与 tag 镜像推送到 `https://git.ovh.im/yeqing/Picsky.git`, 使用机密 `GITEA_ACCESS_TOKEN` 认证, 失败重试 3 次.
 - 不把 `README` 用作变更日志; 变更日志写入仓库根目录的 `CHANGELOG.md` 并随版本提交, 每次发布在文件顶部追加版本段落, 版本倒序排列; 未发布的修改写入顶部最新的 `vX.Y.Z-rc.N` 预发布段落, 不追加到已发布 tag 对应的版本段落; 版本数量较多或单文件过长时改用 `CHANGELOG/` 目录, 每个版本一个文件.
-- 存储适配器必须声明能力 (`upload`, `delete`, `overwrite`, `stat`, `presign`, `multipart`); 新增驱动不得假设后端支持删除或覆盖, 上层按能力降级. 驱动未声明 `delete` 时删除记录直接返回 403, 不删除记录与外部对象.
+- 存储适配器必须声明能力 (`upload`, `delete`, `overwrite`, `stat`, `presign`, `multipart`) 与分发模式 (`local` / `remote`); 新增驱动不得假设后端支持删除或覆盖, 上层按能力降级. 驱动未声明 `delete` 时删除记录直接返回 403, 不删除记录与外部对象. 声明 `local` 的驱动必须同时声明 `read` 并实现 `storage.FileURLProvider`, 返回对象在后端的访问链接.
 - `sobot` 驱动固定租户与上传地址, 无配置项, 只接受图片, 由后端返回直链 (`url_from_backend`), 只声明 `upload` 能力; 策略不配置分发域名, 记录 `rel_path` / `object_key` 取返回 URL 的路径.
 - `celine` 驱动固定思琳中国上传地址与公开路径, 无鉴权与配置项, 只接受图片且仅支持 PNG / JPEG / GIF, 由后端返回直链 (`url_from_backend`), 只声明 `upload` 能力; 单文件上限 20,971,326 字节 (20 MiB 扣除 multipart 开销), 服务端会重编码图片并清理元数据, 记录的哈希与大小仍按原始上传内容计算.
 - `metaso` 驱动固定秘塔上传地址与公开前缀, 无鉴权与配置项, 只接受图片, 由后端返回直链 (`url_from_backend`), 只声明 `upload` 能力; 请求体上限 200 MiB (209,715,200 字节), 驱动文件上限 209,715,000 字节 (扣除 multipart 开销), 超限请求不会提前返回 413, 而是收完整个请求后返回 `errCode` 500; 错误一律 HTTP 200 + `errCode`, 必须按 `errCode` 判定失败; 服务端会把图片转码为 WebP, 并把最长边超过 2048 px 的图片等比缩小到最长边 2048 px, 但图片响应仍声明 `image/png;charset=UTF-8`, 记录的尺寸, 哈希与大小按原始上传内容计算.
@@ -80,7 +81,8 @@ Picsky/
 - `acgfaka` 驱动对接异次元店铺系统 (acg-faka): `config` 保存 `endpoint` 与 `auto_login` (`true` / `false`, 默认 `false`), `secrets` 保存 `cookie` (USER_SESSION 原值或完整 Cookie), 自动登录时另存 `username` / `password` / `cookie_expires`; 上传 `POST {endpoint}/user/api/ticket/upload?mime=image`, multipart 字段 `file`, 必须携带与站点同主机的 `Referer` 和 Cookie; 响应 `code=200` 时 `data.url` / `data.path` 为站点内相对路径, 驱动按站点地址补全为绝对直链; 只声明 `upload` 与 `url_from_backend`, 不支持扫描, 删除, 状态查询与分发域名. 单文件上限 10 MiB (10,485,760 字节), 仅支持 PNG / JPEG / WebP.
 - `acgfaka` 自动登录使用 `POST /user/api/authentication/login` (账号支持用户名, 邮箱或手机号), 支持 `42001` 两步验证并通过 `POST /user/api/authentication/totp` 完成; 登录后调用 `POST /user/api/security/deviceSessions` 读取 `current=true` 的 `expires_time` 作为 Cookie 到期时间. 站点必须关闭登录人机验证, 否则只能手动填写 Cookie. 上传返回会话失效时使用保存的账号密码重新登录并重试一次, 刷新后的 Cookie 在进程内缓存供后续请求复用; 两步验证账号在 Cookie 过期后无法自动刷新, 需重新登录. 管理后台手动模式提供 Cookie 验证按钮, 自动登录模式登录后 Cookie 输入框只读.
 - `cloudreve` 驱动对接 Cloudreve v4: `config` 保存 `endpoint`, `directory` (默认 `/picsky`), `auto_login` (`true` / `false`, 默认 `false`), `secrets` 保存账号邮箱, 密码与 `refresh_token` / `refresh_expires` / `access_expires`; 自动登录关闭时只显示手填 Refresh Token 并调用刷新接口显示两个到期时间, 开启时显示账号密码并强制登录获取 Refresh Token, 输入框只读; 开启自动登录后 Refresh Token 刷新失败可回退账号密码登录; 账号密码登录支持 2FA; 登录成功后保存 RefreshToken 并默认启用策略, 未登录可保存但必须禁用, 列表启用开关在有令牌时才可用. 登录响应缺少 `direct_link_batch_size` 或为 0 时拒绝登录; 上传通过创建目录, 上传会话, 分片与 `PUT /file/source` 直链接口完成, 只支持本机, relay 或 remote 中转策略, 其他存储策略明确报错; 驱动声明 `upload`, `stat`, `delete`, 由后端返回直链; 删除通过 `DELETE /file` 将对象移入 Cloudreve 回收站 (`skip_soft_delete: false`), 文件不存在或已在回收站视为已删除, 不做物理删除; 魔法路径默认 `{md5:2}/{md5}.{ext}`, 实际对象键为目录加魔法路径, 记录 `rel_path` 不含目录而 `object_key` 含目录.
-- `ftp` 驱动对接 FTP 服务器目录: `config` 保存服务器地址 `endpoint` (主机或 `主机:端口`, 允许 `ftp://` 前缀, 端口缺省 21) 与远程目录 `directory` (留空表示根目录), `secrets` 保存 `username` / `password` (留空按 `anonymous` 登录); 每次操作新建控制连接, 统一被动模式 (优先 EPSV, 回退 PASV, 数据连接优先复用控制连接主机地址以兼容 NAT), 上传 `STOR` 并按需逐级 `MKD`, 查询优先 `SIZE` / `MDTM` 并退化为 MLSD, 删除 `DELE` 且 550 时用查询区分不存在与无权限; 列举与扫描预检依赖 `MLSD`, 不支持 RFC 3659 的服务器直接报错; 声明 `upload`, `delete`, `overwrite`, `stat`, `list`, `read`, `mkdir`, 不实现 FTPS, 与 WebDAV 一样只是内部存储通道, 记录直链由分发域名拼接.
+- `ftp` 驱动对接 FTP 服务器目录: `config` 保存服务器地址 `endpoint` (主机或 `主机:端口`, 允许 `ftp://` 前缀, 端口缺省 21) 与远程目录 `directory` (留空表示根目录), `secrets` 保存 `username` / `password` (留空按 `anonymous` 登录); 每次操作新建控制连接, 统一被动模式 (优先 EPSV, 回退 PASV, 数据连接优先复用控制连接主机地址以兼容 NAT), 上传 `STOR` 并按需逐级 `MKD`, 查询优先 `SIZE` / `MDTM` 并退化为 MLSD, 删除 `DELE` 且 550 时用查询区分不存在与无权限; 列举与扫描预检依赖 `MLSD`, 不支持 RFC 3659 的服务器直接报错; 声明 `upload`, `delete`, `overwrite`, `stat`, `list`, `read`, `mkdir`, 分发模式仅 `remote`, 不实现 FTPS, 记录直链由分发域名拼接.
+- `webdav` 驱动声明 `local` 与 `remote` 两种分发模式. `remote` 保持由分发域名拼接直链; `local` 由 Picsky 的 `/i` 路由读取对象并分发, 驱动通过 `FileURLProvider` 返回 WebDAV 访问链接, 记录 URL 保存该访问链接, 对外 URL 仍按分发域名拼接. 本地分发读取走驱动的 `Read`, Picsky 不直接访问记录中的访问链接.
 - 由后端下发直链 (`url_from_backend`) 的驱动不支持扫描补录, 扫描接口与列表按钮必须拒绝或禁用; 可扫描驱动在创建任务前执行可选预检 (`storage.ScanChecker`), WebDAV 使用根目录 PROPFIND 校验凭据, FTP 使用远程目录 MLSD 校验凭据与目录, 预检失败不入队; 扫描任务最长运行 30 分钟.
 - 魔法路径模板必须包含除 `{ext}` 外的至少一个变量 (`{md5}` / `{sha256}` / `{sha512}` / `{seq}` / `{uuid}`, 哈希变量可带 `:x` 截取前 x 位), 且必须以 `.{ext}` 结尾; `{seq}` 最多一个并只允许 `rename`, 使用策略级原子计数器分配并跨输出格式共享, 已有匹配路径与扫描补录参与初始化与对账; 删除图片且外部对象确认删除后序号写入释放队列, 策略开关 `reuse_released_seq` 控制是否按先进先出复用, 关闭时仍记录; 模板变化时重置计数器并清空队列; 未使用 `{seq}` 时冲突重命名追加 `-N`, 其他生成变量在重试中固定.
 - 冲突策略只使用 `rename` / `skip`; `overwrite` 是后端能力声明, 不作为冲突策略.
@@ -123,7 +125,7 @@ Picsky/
 - 用户组权限委派必须是调用者当前有效权限的子集; 创建用户/改组, 创建/更新用户组与设置新用户默认组都校验此约束. 管理员更新或删除用户前也校验目标用户实际权限组, 未验证/封禁账号按 `restore_group_id` 判定, 超出调用者权限返回 403.
 - 更新/删除用户组或覆盖其策略白名单前校验目标组当前权限, 超出调用者权限返回 403; 组 PATCH 未出现的字段保持不变, 显式 `null` 清除可空字段, 移除 `upload` 权限时自动清除配额与上传限额.
 - 前端样式只使用 Tailwind CSS v4 与 `src/index.css` 的语义令牌 (`background`, `card`, `muted`, `primary`, `destructive`, `success`, `warning`, `info`, `border`, `ring`, `chart-*`), 禁止硬编码色值与 CSS-in-JS.
-- 系统设置表单控件按字段内容限宽; 人机验证关闭时隐藏配置字段, 服务地址仅在选择 Cap 时显示; 注册邮箱白名单按完整域名精确匹配, 留空时不限制; 列表输入复用 `TagsInput`.
+- 系统设置表单控件按字段内容限宽; 站点设置包含图片分发路径 (`distribution_path`, 默认 `/i`, 必须以 `/` 开头且不能与 API 前缀冲突), 修改后同步本地策略中等于旧默认域名的分发域名行; 人机验证关闭时隐藏配置字段, 服务地址仅在选择 Cap 时显示; 注册邮箱白名单按完整域名精确匹配, 留空时不限制; 列表输入复用 `TagsInput`.
 - 保存系统设置时, SMTP 服务器, 端口或加密方式, 以及人机验证提供方或服务地址发生变化且未同时提交对应密钥时, 必须清空旧密钥; 端点未变化时不得误清空.
 - 组件层是 shadcn/ui: 新增基元用 `npx shadcn@latest add <name>` (写入 `src/components/ui/`), 业务组件放 `src/components/`; 禁止 MUI, Emotion 与 CSS-in-JS; 在成熟专用库明显优于自研时可以引入其他组件库 (当前: 图片查看使用 `photoswipe`), 图标统一 lucide-react, 全局提示统一 sonner 并挂在顶部居中; 业务代码从 `web/src/lib/toast.ts` 调用 (成功 3 秒, 信息 4 秒, 警告与错误 5 秒), 不直接 import sonner; 每类通知用语义令牌着色 (成功 `--success`, 信息 `--info`, 警告 `--warning`, 错误 `--destructive`), 规则写在 `web/src/index.css` 顶层 (不能放进 `@layer`, 否则被 sonner 运行时样式覆盖).
 - 表格统一用 `src/components/DataTable.tsx`, 日期选择统一用 `src/components/DatePicker.tsx`, 空/错状态统一用 `src/components/States.tsx`; 需要新交互时先扩展这些共享组件.
@@ -131,12 +133,17 @@ Picsky/
 - 移动端与低高度视口下的对话框最大高度为 `100dvh - 2rem`, 内容超出时在弹窗内纵向滚动, 不得裁切表单或底部操作按钮.
 - 存储策略分发域名列表的"别名"与"域名 URL"列名与"添加域名"按钮在顶部同行, 只显示一次; 桌面端拖动手柄排序且首项为默认, 删除首项后新的首项接替, 小屏幕纵向排列.
 - 读取图片列表与详情时, 只要策略存在默认分发域名, 直链必须按当前默认域名加记录 `rel_path` 重新拼接, 不得直接返回记录保存的旧 URL; 修改或补配默认域名后已有记录立即生效; 无默认域名时回退记录 URL. 该规则适用于所有支持分发域名的驱动. 初春图床的域名说明显示在 "添加域名" 按钮下方, 仅在没有域名时显示, 添加首个域名后隐藏.
-- 存储策略编辑页的对象键与域名 URL 对照表只在基本信息 / 分发域名标签下显示 (魔法路径已有实时预览, 不重复展示); 基本信息底部对所有驱动显示后端能力徽标; 分发域名标签名为"分发域名"; 冲突策略示例只使用默认分发域名.
+- 存储策略编辑页的对象键与域名 URL 对照表只在基本信息 / 分发域名标签下显示 (魔法路径已有实时预览, 不重复展示); 基本信息底部对所有驱动显示驱动能力徽标; 分发域名标签名为"分发域名"; 冲突策略示例只使用默认分发域名.
+- 存储策略的 `distribution` 字段取值为 `local` / `remote`, 创建时由驱动声明的分发模式中选择, 编辑时只读且不允许修改; 迁移版本 21 为旧策略回填 `remote`.
+- 创建策略的驱动下拉列表每项在名称后显示该驱动声明的分发模式徽标 (`本地` / `远程`), 只声明远程的驱动只显示远程; 驱动字段名为"存储驱动".
+- 本地分发策略的默认分发域名由 `site_url` + `distribution_path` 生成; 自定义域名直接在后面拼接记录 `rel_path`, 不再附加分发路径. 站点地址或分发路径变化时, 后端把值等于旧默认域名的本地策略域名行更新为新默认值, 自定义域名保持不变.
+- 本地分发策略共用一套内容去重与魔法路径冲突集合, 上传串行化使用全局本地路径锁; 同内容上传到不同本地策略复用已有记录, 魔法路径冲突按驱动冲突策略重命名. 本地记录 URL 保存驱动访问链接, 对外 URL 使用分发域名.
+- `/i/*` 是本地分发的默认路由, 实际前缀由站点设置 `distribution_path` 决定; 该路由只接受 `GET` / `HEAD`, 按记录 `rel_path` 查询本地策略记录并通过驱动 `Read` 返回内容, 找不到记录或对象时返回 404.
 - 存储策略列表页每行操作列的 "扫描补录" 按钮位于编辑按钮左侧, 只显示图标, 为该策略单独提交扫描任务; 缺少 `list` 或 `read` 能力或声明 `url_from_backend` 时按钮禁用.
 - 存储策略列表每行最左侧为三横线拖拽把手, 拖动调整展示顺序并提交完整策略 ID 顺序到 `PATCH /api/internal/admin/policies`; 拖拽使用 dnd-kit, 行位移带过渡动画, 也可用上下方向键调整; 编辑页不提供排序输入, 新建策略默认追加到列表末尾.
 - 存储策略列表的 "使用情况" 列显示该策略下 `kind=image` 的记录数, 点击跳转到 `/gallery?policy_id=<id>`, 由图库按策略筛选.
 - 存储策略提示文字在基本信息中配置 (最长 500 字符); 上传页在策略选择器左侧显示信息图标, 悬浮或点击时以 Popover 展示, 留空不显示; 静态文案与 `aria-label` 必须使用 i18n key.
-- 存储策略编辑页中开关类字段 (复用已释放的 `{seq}`, 扫描试运行) 统一标签与说明在左, 开关在右; 基本信息顺序为策略名称, 后端类型, 提示文字; 启用策略开关位于列表操作列首项; 新建策略选择后端时按驱动自动填入普通用户可见的简单提示, 仅当提示为空或仍为已知默认值时替换.
+- 存储策略编辑页中开关类字段 (复用已释放的 `{seq}`, 扫描试运行) 统一标签与说明在左, 开关在右; 基本信息顺序为策略名称, 存储驱动, 分发模式, 单文件上限, 提示文字; 启用策略开关位于列表操作列首项; 新建策略选择驱动时按驱动自动填入普通用户可见的简单提示, 仅当提示为空或仍为已知默认值时替换; 本地分发默认域名由前端在切换到本地模式时预填, 切回远程时移除站点分发路径行并保留自定义域名.
 - Cloudreve 策略连接页只使用账号密码登录, 提供登录按钮; 账号密码需要关闭 Cloudreve 登录人机验证, 2FA 使用二级对话框输入动态口令; 登录成功或凭据变化时同步更新表单登录状态, 未登录保存时提交 `enabled=false`; 编辑页保留魔法路径标签.
 - 图库删除记录成功后统一提示 "已删除图片" / "已删除选中的 N 条图片", 不区分外部对象已删除, 进入维护队列或保留; 外部对象状态只在维护队列查看.
 - 图库筛选使用原始文件名, 格式与存储策略; 不提供开始时间和结束时间筛选; 仅存在筛选条件时渲染清空筛选按钮.

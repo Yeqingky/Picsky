@@ -37,9 +37,10 @@ var probePNG = []byte{
 
 func init() {
 	storage.Register(storage.Spec{
-		Type:         driverType,
-		Label:        "LittlePan",
-		Capabilities: []string{"upload"},
+		Type:              driverType,
+		Label:             "LittlePan",
+		Capabilities:      []string{"upload"},
+		DistributionModes: []string{storage.DistributionRemote},
 		ConfigFields: []storage.Field{
 			{Name: "endpoint", Label: "站点地址", Required: true, Placeholder: "https://pan.example.com"},
 		},

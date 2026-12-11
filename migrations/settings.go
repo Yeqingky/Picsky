@@ -5,6 +5,7 @@ var DefaultSettings = map[string]string{
 	"client_ip_source":                "REMOTE_ADDR",
 	"site_name":                       "Picsky",
 	"site_url":                        "",
+	"distribution_path":               "/i",
 	"timezone":                        "Asia/Shanghai",
 	"register_enabled":                "true",
 	"email_verification_enabled":      "false",
@@ -57,6 +58,7 @@ type SettingDefinition struct {
 var SettingDefinitions = []SettingDefinition{
 	{Key: "site_name", Label: "站点名称", Type: "string", Group: "站点"},
 	{Key: "site_url", Label: "站点对外地址", Type: "string", Group: "站点", Help: "例如 https://picsky.example.com"},
+	{Key: "distribution_path", Label: "图片分发路径", Type: "string", Group: "站点", Help: "本地分发路由前缀, 例如 /i"},
 	{Key: "timezone", Label: "时区", Type: "string", Group: "站点", Help: "界面显示与筛选时区, 例如 Asia/Shanghai"},
 	{Key: "client_ip_source", Label: "客户端 IP 获取方式", Type: "select", Group: "站点", Help: "默认使用 socket 来源; 代理头仅在可信反向代理覆盖该头且应用端口不对公网开放时使用", Options: []string{"REMOTE_ADDR"}},
 

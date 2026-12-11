@@ -46,9 +46,10 @@ var probePNG = []byte{
 
 func init() {
 	storage.Register(storage.Spec{
-		Type:         driverType,
-		Label:        "初春图床",
-		Capabilities: []string{"upload", "thumbnail"},
+		Type:              driverType,
+		Label:             "初春图床",
+		Capabilities:      []string{"upload", "thumbnail"},
+		DistributionModes: []string{storage.DistributionRemote},
 		ConfigFields: []storage.Field{
 			{Name: "endpoint", Label: "站点地址", Required: true, Placeholder: "https://img.example.com"},
 			{Name: "bucket_id", Label: "存储桶", Placeholder: "留空使用系统默认存储"},

@@ -54,6 +54,30 @@ func TestWebDAVCapabilities(t *testing.T) {
 	}
 }
 
+func TestWebDAVDistributionModes(t *testing.T) {
+	spec, ok := storage.SpecOf("webdav")
+	if !ok {
+		t.Fatal("WebDAV 驱动未注册")
+	}
+	for _, mode := range []string{storage.DistributionLocal, storage.DistributionRemote} {
+		if !spec.SupportsDistribution(mode) {
+			t.Errorf("WebDAV 应支持分发模式 %q", mode)
+		}
+	}
+	adapter, _ := newAdapter(t)
+	provider, ok := adapter.(storage.FileURLProvider)
+	if !ok {
+		t.Fatal("WebDAV 本地分发应提供文件访问链接")
+	}
+	link, err := provider.FileURL("image/test.png")
+	if err != nil {
+		t.Fatalf("读取本地文件访问链接失败: %v", err)
+	}
+	if !strings.HasPrefix(link, "http://") && !strings.HasPrefix(link, "https://") {
+		t.Errorf("本地文件访问链接应为 http(s): %q", link)
+	}
+}
+
 func TestWebDAVPutStatReadListDelete(t *testing.T) {
 	adapter, root := newAdapter(t)
 	ctx := context.Background()

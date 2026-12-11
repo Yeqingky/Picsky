@@ -378,6 +378,8 @@ export interface AdminGroupWriteRequest {
 
 export type ConflictPolicy = 'rename' | 'skip';
 
+export type DistributionMode = 'local' | 'remote';
+
 export interface AdminPolicyUrl {
   alias: string;
   url: string;
@@ -391,6 +393,8 @@ export interface AdminPolicy {
   /** 上传页存储策略选择器旁的提示文字 */
   hint: string;
   type: string;
+  /** local 由 Picsky 分发, remote 使用后端直链 */
+  distribution: DistributionMode;
   enabled: boolean;
   path_template: string;
   conflict_policy: ConflictPolicy;
@@ -428,6 +432,8 @@ export interface AdminPolicy {
   /** 策略级上限可设置的最大值 (驱动上限与系统基线取较小者); 0 表示不限 */
   max_file_size_limit: number;
   capabilities: string[];
+  /** 驱动支持的分发模式 */
+  distribution_modes: DistributionMode[];
   /** true 表示驱动上传后由后端分配直链, 不配置分发域名 */
   url_from_backend: boolean;
   /** true 表示分发域名可覆盖后端直链前缀 */
@@ -440,6 +446,7 @@ export interface AdminPolicyWriteRequest {
   name: string;
   hint?: string;
   type: string;
+  distribution: DistributionMode;
   enabled: boolean;
   path_template: string;
   conflict_policy: ConflictPolicy;
@@ -462,11 +469,12 @@ export interface AdminPolicyWriteRequest {
   sort?: number;
 }
 
-/** 已注册后端类型声明 (管理接口只读) */
+/** 已注册存储驱动声明 (管理接口只读) */
 export interface PolicyDriver {
   type: string;
   label: string;
   capabilities: string[];
+  distribution_modes: DistributionMode[];
   url_from_backend: boolean;
   url_prefix_override: boolean;
   /** 驱动单对象上限 (字节); 0 表示不限 */

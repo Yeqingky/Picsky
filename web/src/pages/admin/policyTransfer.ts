@@ -2,7 +2,7 @@
  * 存储策略 JSON 导入导出: 导出结构与管理接口写请求一致, 导入兼容导出的 JSON
  * 与管理接口返回的策略对象 (多余字段忽略). 见 docs/webui.md 第 8 节.
  */
-import type { ConflictPolicy } from '../../api/types';
+import type { ConflictPolicy, DistributionMode } from '../../api/types';
 
 export interface PolicyTransferUrl {
   alias: string;
@@ -13,6 +13,7 @@ export interface PolicyTransferSource {
   name: string;
   hint: string;
   type: string;
+  distribution: DistributionMode;
   enabled: boolean;
   endpoint: string;
   bucketId: string;
@@ -38,6 +39,7 @@ export interface PolicyTransferPayload {
   name: string;
   hint: string;
   type: string;
+  distribution: DistributionMode;
   enabled: boolean;
   path_template: string;
   conflict_policy: ConflictPolicy;
@@ -62,6 +64,7 @@ export interface PolicyTransferResult {
   name?: string;
   hint?: string;
   type?: string;
+  distribution?: DistributionMode;
   enabled?: boolean;
   endpoint?: string;
   bucketId?: string;
@@ -98,6 +101,7 @@ export class PolicyTransferError extends Error {
 }
 
 const CONFLICT_VALUES: readonly ConflictPolicy[] = ['rename', 'skip'];
+const DISTRIBUTION_VALUES: readonly DistributionMode[] = ['local', 'remote'];
 
 /** 边界解析: JSON 解析结果按字段路径转对象, 非对象直接报字段错误 */
 function asObject(value: unknown, path: string): Record<string, unknown> {
@@ -153,6 +157,7 @@ export function buildPolicyTransferPayload(source: PolicyTransferSource): Policy
     name: source.name,
     hint: source.hint,
     type: source.type,
+    distribution: source.distribution,
     enabled: source.enabled,
     path_template: source.pathTemplate,
     conflict_policy: source.conflictPolicy,
@@ -224,6 +229,14 @@ export function parsePolicyTransfer(
       throw new PolicyTransferError('typeUnsupported', undefined, type);
     }
     result.type = type;
+    recognized += 1;
+  }
+
+  const distribution = readString(root, 'distribution', 'distribution');
+  if (distribution !== undefined) {
+    const matched = DISTRIBUTION_VALUES.find((value) => value === distribution);
+    if (matched === undefined) throw new PolicyTransferError('field', 'distribution');
+    result.distribution = matched;
     recognized += 1;
   }
 

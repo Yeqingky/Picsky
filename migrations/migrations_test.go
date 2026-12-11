@@ -56,6 +56,9 @@ func TestConflictPolicyMigrationMapsLegacyValuesToSkip(t *testing.T) {
 		if policy.ConflictPolicy != model.ConflictSkip {
 			t.Errorf("旧策略 %q 应迁移为 skip, 实际 %q", name, policy.ConflictPolicy)
 		}
+		if policy.Distribution != model.DistributionRemote {
+			t.Errorf("旧策略 %q 的分发模式应默认为 remote, 实际 %q", name, policy.Distribution)
+		}
 	}
 	var unchanged model.StoragePolicy
 	if err := database.Where("name = ?", "rename").First(&unchanged).Error; err != nil {
@@ -63,6 +66,9 @@ func TestConflictPolicyMigrationMapsLegacyValuesToSkip(t *testing.T) {
 	}
 	if unchanged.ConflictPolicy != model.ConflictRename {
 		t.Errorf("rename 策略不应改变, 实际 %q", unchanged.ConflictPolicy)
+	}
+	if unchanged.Distribution != model.DistributionRemote {
+		t.Errorf("旧策略分发模式应默认为 remote, 实际 %q", unchanged.Distribution)
 	}
 
 	var defaultPolicy, unrelated string

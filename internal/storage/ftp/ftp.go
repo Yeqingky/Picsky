@@ -25,9 +25,10 @@ const maxListDepth = 64
 
 func init() {
 	storage.Register(storage.Spec{
-		Type:         driverType,
-		Label:        "FTP",
-		Capabilities: []string{"upload", "delete", "overwrite", "stat", "list", "read", "mkdir"},
+		Type:              driverType,
+		Label:             "FTP",
+		Capabilities:      []string{"upload", "delete", "overwrite", "stat", "list", "read", "mkdir"},
+		DistributionModes: []string{storage.DistributionRemote},
 		ConfigFields: []storage.Field{
 			{Name: "endpoint", Label: "服务器地址", Required: true, Placeholder: "ftp.example.com:21"},
 			{Name: "directory", Label: "远程目录", Placeholder: "/htdocs"},

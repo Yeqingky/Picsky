@@ -31,6 +31,7 @@ import type {
   AcgFakaLoginResult,
   CloudreveLoginResult,
   ConflictPolicy,
+  DistributionMode,
   PolicyScanRequest,
   PolicyScanResult,
 } from '../../api/types';
@@ -84,7 +85,7 @@ import {
 import type { PolicyTransferResult } from './policyTransfer';
 
 /**
- * 可选后端类型: 只列出已注册且管理界面支持的驱动 (docs/storage-policy.md 第 3 节),
+ * 可选存储驱动: 只列出已注册且管理界面支持的驱动 (docs/storage-policy.md 第 3 节),
  * 未注册的类型提交会被后端以 400 拒绝.
  */
 const TYPE_OPTIONS = [
@@ -130,28 +131,40 @@ function formatSize(bytes: number): string {
 /** 新建时的驱动特征: 编辑模式以服务端返回的 capabilities / url_from_backend 为准 */
 const NEW_TYPE_TRAITS: Record<
   string,
-  { capabilities: string[]; urlFromBackend: boolean; urlPrefixOverride?: boolean }
+  {
+    capabilities: string[];
+    distributionModes: DistributionMode[];
+    urlFromBackend: boolean;
+    urlPrefixOverride?: boolean;
+  }
 > = {
   webdav: {
     capabilities: ['upload', 'list', 'read', 'delete', 'overwrite', 'stat', 'mkdir'],
+    distributionModes: ['local', 'remote'],
     urlFromBackend: false,
   },
   ftp: {
     capabilities: ['upload', 'list', 'read', 'delete', 'overwrite', 'stat', 'mkdir'],
+    distributionModes: ['remote'],
     urlFromBackend: false,
   },
-  sobot: { capabilities: ['upload'], urlFromBackend: true },
-  celine: { capabilities: ['upload'], urlFromBackend: true },
-  metaso: { capabilities: ['upload'], urlFromBackend: true },
+  sobot: { capabilities: ['upload'], distributionModes: ['remote'], urlFromBackend: true },
+  celine: { capabilities: ['upload'], distributionModes: ['remote'], urlFromBackend: true },
+  metaso: { capabilities: ['upload'], distributionModes: ['remote'], urlFromBackend: true },
   oneimg: {
     capabilities: ['upload', 'thumbnail'],
+    distributionModes: ['remote'],
     urlFromBackend: true,
     urlPrefixOverride: true,
   },
-  cloudreve: { capabilities: ['upload', 'stat', 'delete'], urlFromBackend: true },
-  acgfaka: { capabilities: ['upload'], urlFromBackend: true },
-  colorful: { capabilities: ['upload'], urlFromBackend: true },
-  littlepan: { capabilities: ['upload'], urlFromBackend: true },
+  cloudreve: {
+    capabilities: ['upload', 'stat', 'delete'],
+    distributionModes: ['remote'],
+    urlFromBackend: true,
+  },
+  acgfaka: { capabilities: ['upload'], distributionModes: ['remote'], urlFromBackend: true },
+  colorful: { capabilities: ['upload'], distributionModes: ['remote'], urlFromBackend: true },
+  littlepan: { capabilities: ['upload'], distributionModes: ['remote'], urlFromBackend: true },
 };
 
 /** 新建策略选择后端后自动填入的提示文字 (普通用户可见的简单限制) */
@@ -256,6 +269,7 @@ interface FormState {
   name: string;
   hint: string;
   type: string;
+  distribution: DistributionMode;
   enabled: boolean;
   endpoint: string;
   token: string;
@@ -297,6 +311,53 @@ function moveUrlRow(urls: UrlRow[], sourceKey: string, targetKey: string): UrlRo
   return next;
 }
 
+function distributionModesFor(
+  type: string,
+  declared?: readonly DistributionMode[],
+): DistributionMode[] {
+  if (declared !== undefined && declared.length > 0) return [...declared];
+  return [...(NEW_TYPE_TRAITS[type]?.distributionModes ?? ['remote'])];
+}
+
+function defaultLocalDistributionURL(siteURL: string, distributionPath: string): string {
+  const site = siteURL.trim().replace(/\/+$/, '');
+  if (site === '') return '';
+  const rawPath = distributionPath.trim() === '' ? '/i' : distributionPath.trim();
+  const prefix = (rawPath.startsWith('/') ? rawPath : `/${rawPath}`).replace(/\/+$/, '');
+  return `${site}${prefix}`;
+}
+
+/** 分发模式变化时补齐或清理本地默认域名; 已填写的自定义域名保持不变. */
+function reconcileDistributionURLs(
+  urls: UrlRow[],
+  distribution: DistributionMode,
+  localDefaultURL: string,
+  key: string,
+  defaultAlias: string,
+): UrlRow[] {
+  const allEmpty =
+    urls.length === 0 || urls.every((row) => row.alias.trim() === '' && row.url.trim() === '');
+  const normalizedDefault = localDefaultURL.trim().replace(/\/+$/, '');
+  if (distribution === 'local') {
+    if (normalizedDefault === '') {
+      return allEmpty ? [{ key, alias: defaultAlias, url: '' }] : urls;
+    }
+    const hasDefault = urls.some((row) => row.url.trim().replace(/\/+$/, '') === normalizedDefault);
+    if (hasDefault) return urls;
+    const defaultRow: UrlRow = { key, alias: defaultAlias, url: localDefaultURL };
+    if (allEmpty) return [defaultRow];
+    return [defaultRow, ...urls];
+  }
+  const remaining =
+    normalizedDefault === ''
+      ? urls
+      : urls.filter((row) => row.url.trim().replace(/\/+$/, '') !== normalizedDefault);
+  if (remaining.length === 0) {
+    return [{ key, alias: '', url: '' }];
+  }
+  return remaining;
+}
+
 function formStateFromPolicy(policy: AdminPolicy): FormState {
   const urls = [...policy.urls]
     .sort((left, right) => Number(right.is_default) - Number(left.is_default))
@@ -310,6 +371,7 @@ function formStateFromPolicy(policy: AdminPolicy): FormState {
     name: policy.name,
     hint: policy.hint,
     type: policy.type,
+    distribution: policy.distribution,
     enabled: policy.enabled,
     endpoint: typeof policy.config.endpoint === 'string' ? policy.config.endpoint : '',
     token: policy.secrets?.token ?? '',
@@ -603,6 +665,26 @@ export default function AdminPolicyEditPage() {
     staleTime: 5 * 60_000,
   });
 
+  const distributionModesForType = useCallback(
+    (type: string): DistributionMode[] => {
+      const declared =
+        isEdit && policyQuery.data?.type === type
+          ? policyQuery.data.distribution_modes
+          : driversQuery.data?.drivers.find((driver) => driver.type === type)?.distribution_modes;
+      return distributionModesFor(type, declared);
+    },
+    [isEdit, policyQuery.data, driversQuery.data],
+  );
+
+  const localDefaultURLValue = useCallback(
+    () =>
+      defaultLocalDistributionURL(
+        String(settingsQuery.data?.site_url ?? ''),
+        String(settingsQuery.data?.distribution_path ?? '/i'),
+      ),
+    [settingsQuery.data],
+  );
+
   const bucketCredentialsReady =
     form?.type === 'oneimg' && form.endpoint.trim() !== '' && form.token.trim() !== '';
   const bucketsQuery = useQuery({
@@ -638,6 +720,7 @@ export default function AdminPolicyEditPage() {
       name: '',
       hint: '',
       type: TYPE_OPTIONS[0],
+      distribution: 'remote',
       enabled: true,
       endpoint: '',
       token: '',
@@ -905,6 +988,7 @@ export default function AdminPolicyEditPage() {
           name: form.name.trim(),
           hint: form.hint.trim(),
           type: form.type,
+          distribution: form.distribution,
           enabled: isCloudreve ? form.cloudreveLoggedIn : form.enabled,
           max_file_size_bytes: maxFileSizeBytes,
           path_template: isCloudreve ? form.pathTemplate.trim() : DEFAULT_PATH_TEMPLATE,
@@ -935,6 +1019,7 @@ export default function AdminPolicyEditPage() {
           name: form.name.trim(),
           hint: form.hint.trim(),
           type: form.type,
+          distribution: form.distribution,
           enabled: form.enabled,
           max_file_size_bytes: maxFileSizeBytes,
           path_template: form.pathTemplate.trim(),
@@ -1241,8 +1326,12 @@ export default function AdminPolicyEditPage() {
       current === null ? current : { ...current, hint: driverDefaultHint(current.type) },
     );
   };
-  /** 新建策略切换后端: 仅在提示为空或仍是已知默认值时替换, 不覆盖自定义内容 */
+  /** 新建策略切换驱动: 仅在提示为空或仍是已知默认值时替换, 不覆盖自定义内容 */
   const handleTypeChange = (nextType: string) => {
+    const supportedModes = distributionModesForType(nextType);
+    const localDefaultURL = localDefaultURLValue();
+    const defaultUrlKey = nextUrlKey();
+    const defaultAlias = t('common.defaultAlias');
     setForm((current) => {
       if (current === null) return current;
       const hint = current.hint.trim();
@@ -1254,9 +1343,26 @@ export default function AdminPolicyEditPage() {
       } else if (pathTemplate === CLOUDREVE_DEFAULT_PATH_TEMPLATE) {
         pathTemplate = DEFAULT_PATH_TEMPLATE;
       }
+      const nextDistribution = supportedModes.includes(current.distribution)
+        ? current.distribution
+        : supportedModes.includes('remote')
+          ? 'remote'
+          : (supportedModes[0] ?? 'remote');
+      const urls =
+        nextDistribution === current.distribution
+          ? current.urls
+          : reconcileDistributionURLs(
+              current.urls,
+              nextDistribution,
+              localDefaultURL,
+              defaultUrlKey,
+              defaultAlias,
+            );
       return {
         ...current,
         type: nextType,
+        distribution: nextDistribution,
+        urls,
         hint: replaceHint ? driverDefaultHint(nextType) : current.hint,
         pathTemplate,
         // 切换后端后清空策略级上限: 新驱动的上限可能更低, 交由用户重新填写
@@ -1272,6 +1378,27 @@ export default function AdminPolicyEditPage() {
         acgfakaLoggedIn: false,
       };
     });
+  };
+  const handleDistributionChange = (next: DistributionMode) => {
+    if (isEdit) return;
+    const localDefaultURL = localDefaultURLValue();
+    const defaultUrlKey = nextUrlKey();
+    const defaultAlias = t('common.defaultAlias');
+    setForm((current) =>
+      current === null
+        ? current
+        : {
+            ...current,
+            distribution: next,
+            urls: reconcileDistributionURLs(
+              current.urls,
+              next,
+              localDefaultURL,
+              defaultUrlKey,
+              defaultAlias,
+            ),
+          },
+    );
   };
   const moveUrl = useCallback((sourceKey: string, targetKey: string) => {
     setForm((current) =>
@@ -1290,6 +1417,7 @@ export default function AdminPolicyEditPage() {
               name: form.name,
               hint: form.hint,
               type: form.type,
+              distribution: form.distribution,
               enabled: form.enabled,
               endpoint: form.endpoint,
               token: form.token,
@@ -1322,7 +1450,7 @@ export default function AdminPolicyEditPage() {
       field: error.field ?? '',
     });
 
-  /** 导入为表单补丁: 只覆盖 JSON 中出现的字段; 编辑模式后端类型不可修改 */
+  /** 导入为表单补丁: 只覆盖 JSON 中出现的字段; 编辑模式存储驱动不可修改 */
   const applyImport = (raw: string): string | null => {
     let patch: PolicyTransferResult;
     try {
@@ -1338,6 +1466,9 @@ export default function AdminPolicyEditPage() {
         ? undefined
         : patch.urls.map((row) => ({ key: nextUrlKey(), alias: row.alias, url: row.url }));
     const nextType = isNew ? patch.type : undefined;
+    const importedDistributionKey = nextUrlKey();
+    const importedDefaultAlias = t('common.defaultAlias');
+    const importedLocalDefaultURL = localDefaultURLValue();
 
     setForm((current) => {
       if (current === null) return current;
@@ -1399,6 +1530,28 @@ export default function AdminPolicyEditPage() {
       if (patch.conflictPolicy !== undefined) next.conflictPolicy = patch.conflictPolicy;
       if (patch.reuseReleasedSeq !== undefined) next.reuseReleasedSeq = patch.reuseReleasedSeq;
       if (urls !== undefined) next.urls = urls;
+      if (isNew) {
+        const modes = distributionModesForType(next.type);
+        const desired =
+          patch.distribution !== undefined && modes.includes(patch.distribution)
+            ? patch.distribution
+            : next.distribution;
+        const applied = modes.includes(desired)
+          ? desired
+          : modes.includes('remote')
+            ? 'remote'
+            : (modes[0] ?? 'remote');
+        if (applied !== current.distribution) {
+          next.distribution = applied;
+          next.urls = reconcileDistributionURLs(
+            next.urls,
+            applied,
+            importedLocalDefaultURL,
+            importedDistributionKey,
+            importedDefaultAlias,
+          );
+        }
+      }
       return next;
     });
     setSubmitted(false);
@@ -1548,6 +1701,7 @@ export default function AdminPolicyEditPage() {
   const isColorful = form.type === 'colorful';
   const isLittlePan = form.type === 'littlepan';
   const isFtp = form.type === 'ftp';
+  const supportedDistributionModes = distributionModesForType(form.type);
 
   const credentialFields = (
     <>
@@ -1700,18 +1854,34 @@ export default function AdminPolicyEditPage() {
                       ? t('adminPolicies.edit.field.typeEdit')
                       : t('adminPolicies.edit.field.type')
                   }
-                  className="sm:w-[240px]"
+                  className="sm:w-[320px]"
                 >
                   <Select value={form.type} onValueChange={handleTypeChange} disabled={isEdit}>
                     <SelectTrigger id="policy-type" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {TYPE_OPTIONS.map((option) => (
-                        <SelectItem key={option} value={option}>
-                          {t(`adminPolicies.type.${option}`)}
-                        </SelectItem>
-                      ))}
+                      {TYPE_OPTIONS.map((option) => {
+                        const label = t(`adminPolicies.type.${option}`);
+                        return (
+                          <SelectItem key={option} value={option} textValue={label}>
+                            <span className="flex w-full items-center justify-between gap-3">
+                              <span>{label}</span>
+                              <span className="flex shrink-0 items-center gap-1">
+                                {distributionModesForType(option).map((mode) => (
+                                  <Badge
+                                    key={mode}
+                                    variant="outline"
+                                    className="px-1.5 py-0 text-[10px]"
+                                  >
+                                    {t(`adminPolicies.distribution.${mode}`)}
+                                  </Badge>
+                                ))}
+                              </span>
+                            </span>
+                          </SelectItem>
+                        );
+                      })}
                     </SelectContent>
                   </Select>
                 </FormField>
@@ -1719,6 +1889,41 @@ export default function AdminPolicyEditPage() {
                   <p className="text-muted-foreground text-sm">{urlBackendHint}</p>
                 )}
               </div>
+              <FormField
+                id="policy-distribution"
+                label={t('adminPolicies.edit.field.distribution')}
+                hint={isEdit ? undefined : t('adminPolicies.edit.field.distributionHint')}
+                className="sm:w-80"
+              >
+                {isEdit || supportedDistributionModes.length < 2 ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant="outline">
+                      {t(`adminPolicies.distribution.${form.distribution}`)}
+                    </Badge>
+                    {isEdit && (
+                      <span className="text-muted-foreground text-xs">
+                        {t('adminPolicies.edit.field.distributionLocked')}
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  <Select
+                    value={form.distribution}
+                    onValueChange={(value) => handleDistributionChange(value as DistributionMode)}
+                  >
+                    <SelectTrigger id="policy-distribution" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {supportedDistributionModes.map((mode) => (
+                        <SelectItem key={mode} value={mode}>
+                          {t(`adminPolicies.distribution.${mode}`)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              </FormField>
               <FormField
                 id="policy-max-file-size"
                 label={t('adminPolicies.edit.field.maxFileSize')}
@@ -2590,6 +2795,11 @@ export default function AdminPolicyEditPage() {
 
               {submitted && errors.urls !== undefined && (
                 <p className="text-destructive text-sm">{errors.urls}</p>
+              )}
+              {form.distribution === 'local' && (
+                <p className="text-muted-foreground text-xs">
+                  {t('adminPolicies.edit.url.localHint')}
+                </p>
               )}
               <p className="text-muted-foreground text-xs">
                 {t('adminPolicies.edit.url.defaultHint')}

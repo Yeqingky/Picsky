@@ -2,7 +2,7 @@
 export const adminPolicies = {
   list: {
     title: '存储策略',
-    description: '配置后端存储, 魔法路径, 分发域名与冲突策略; 策略由用户组授权后对组内用户可见.',
+    description: '配置存储驱动, 魔法路径, 分发域名与冲突策略; 策略由用户组授权后对组内用户可见.',
     create: '新建策略',
     scan: '扫描补录',
     scanSubmitted: '已提交扫描任务.',
@@ -19,13 +19,18 @@ export const adminPolicies = {
     loginRequired: 'Cloudreve 策略需要先在编辑页登录才能启用',
     col: {
       name: '名称',
-      type: '后端类型',
+      type: '存储驱动',
       conflict: '冲突策略',
       urls: '分发域名',
       usage: '使用情况',
       updatedAt: '更新时间',
       actions: '操作',
     },
+  },
+
+  distribution: {
+    local: '本地',
+    remote: '远程',
   },
 
   type: {
@@ -112,10 +117,13 @@ export const adminPolicies = {
       maxFileSize: '单文件上限',
       maxFileSizeHint: '留空沿用驱动上限; 不能超过 {{limit}}.',
       hintReset: '重置',
-      hintResetHint: '恢复为当前后端的默认提示',
-      type: '后端类型',
-      typeEdit: '后端类型(创建后不可修改)',
-      capabilities: '后端能力',
+      hintResetHint: '恢复为当前驱动的默认提示',
+      type: '存储驱动',
+      typeEdit: '存储驱动(创建后不可修改)',
+      distribution: '分发模式',
+      distributionHint: '本地由 Picsky 经分发路径提供文件; 远程使用后端直链.',
+      distributionLocked: '创建后不可修改',
+      capabilities: '驱动能力',
       urlBackendHint: {
         sobot: '单文件最大 50MB.',
         celine:
@@ -230,6 +238,8 @@ export const adminPolicies = {
       urlLabel: '域名 URL',
       urlPlaceholder: 'https://cdn.example.com/image/',
       defaultHint: '列表第一项为默认域名; 上传响应 url 字段使用该域名拼接; 拖动左侧把手可调整顺序.',
+      localHint:
+        '本地分发默认使用站点地址加分发路径; 自定义域名直接拼接路径, 不再附加分发路径, 便于反向代理.',
       dragHandle: '拖动排序; 也可用上下方向键调整顺序',
       remove: '删除该项',
     },
@@ -317,7 +327,7 @@ export const adminPolicies = {
         invalidJson: 'JSON 解析失败: {{detail}}',
         notObject: 'JSON 顶层必须是对象.',
         empty: 'JSON 中没有可识别的策略字段.',
-        typeUnsupported: '不支持的存储后端类型: {{type}}.',
+        typeUnsupported: '不支持的存储驱动: {{type}}.',
         field: '字段 {{field}} 格式不正确.',
       },
     },
