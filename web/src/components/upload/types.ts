@@ -18,6 +18,8 @@ export interface UploadItem {
   armed: boolean;
   /** 压缩后的上传文件; 不存在时上传原文件 */
   uploadFile?: File;
+  /** 压缩流程已结束 (成功, 保留原图或失败后继续上传) */
+  compressedReady?: boolean;
   /** 压缩失败原因 (处理方式为直接上传时仍继续上传原图) */
   compressionError?: string;
   error?: string;

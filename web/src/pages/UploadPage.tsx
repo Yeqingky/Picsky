@@ -43,6 +43,9 @@ type UploadFilter = 'all' | 'done' | 'uploading' | 'queued' | 'failed';
 
 const FILTERS: UploadFilter[] = ['all', 'done', 'uploading', 'queued', 'failed'];
 
+/** 同时保留的已压缩待上传图片上限, 避免批量拖入时占用过多内存 */
+const MAX_COMPRESSED_PENDING = 20;
+
 const FORMAT_LABELS: Record<string, string> = {
   jpeg: 'JPEG',
   png: 'PNG',
@@ -120,7 +123,9 @@ export default function UploadPage() {
   const [copyFormat, setCopyFormat] = useState<CopyFormat>('direct');
   const inputRef = useRef<HTMLInputElement | null>(null);
   const activeRef = useRef<Set<string>>(new Set());
+  const compressingRef = useRef<string | null>(null);
   const dragDepthRef = useRef(0);
+  const [workTick, setWorkTick] = useState(0);
 
   const { data: catalog, isPending: policiesPending } = useQuery({
     queryKey: ['policies', 'mine'],
@@ -268,72 +273,100 @@ export default function UploadPage() {
     };
   }, [canUpload, addFiles]);
 
-  // 并发处理队列: 压缩 -> 上传 (失败可重试), 同时在途数量受用户组上限约束
   const groupConcurrency = Math.min(
     CONCURRENCY_MAX,
     Math.max(CONCURRENCY_MIN, catalog?.group.concurrency_limit ?? CONCURRENCY_MAX),
   );
   const concurrency = Math.min(settings.concurrency, groupConcurrency);
 
-  const processItem = useCallback(
-    async (next: UploadItem, targetPolicy: number) => {
-      let payload = uploadItemPayload(next);
+  // 压缩队列: 选中后立即开始, 单线程按列表顺序处理.
+  const compressItem = useCallback(
+    async (next: UploadItem) => {
+      let animated = false;
       try {
-        if (next.uploadFile === undefined && settings.compression) {
-          let animated = false;
-          try {
-            animated = await isAnimatedImage(next.file);
-          } catch {
-            animated = false;
-          }
-          if (!animated || (settings.animated && policyAllowsFormat(policyFormats, 'webp'))) {
-            updateItem(next.id, { status: 'compressing', progress: 0, error: undefined });
-            try {
-              const compressed = await compressImage(next.file, {
-                quality: settings.quality,
-                format: compressionFormat,
-                forceWebp: animated,
-              });
-              const originalAllowed = policyAllowsFormat(policyFormats, fileFormatName(next.file));
-              if (
-                settings.keepOriginal &&
-                originalAllowed &&
-                compressed.file.size >= next.file.size
-              ) {
-                // 编码结果没有更小: 保留原图与原始文件名
-                payload = next.file;
-                updateItem(next.id, {
-                  compressionError: undefined,
-                  compressedSize: compressed.file.size,
-                });
-              } else {
-                if (formatOverride && formatNoticeRef.current !== targetPolicy) {
-                  formatNoticeRef.current = targetPolicy;
-                  toast.info(
-                    t('upload.error.policyFormatOverride', {
-                      format: formatLabel(compressionFormat),
-                    }),
-                  );
-                }
-                payload = compressed.file;
-                updateItem(next.id, {
-                  uploadFile: compressed.file,
-                  compressionError: undefined,
-                  compressedSize: compressed.file.size,
-                });
-              }
-            } catch (error) {
-              const message =
-                error instanceof Error ? error.message : t('upload.error.compressFailed');
-              if (settings.failure === 'skip') {
-                updateItem(next.id, { status: 'skipped', progress: 0, compressionError: message });
-                return;
-              }
-              updateItem(next.id, { compressionError: message });
-            }
-          }
+        animated = await isAnimatedImage(next.file);
+      } catch {
+        animated = false;
+      }
+      if (animated && (!settings.animated || !policyAllowsFormat(policyFormats, 'webp'))) {
+        updateItem(next.id, {
+          status: 'pending',
+          compressedReady: true,
+          compressionError: undefined,
+        });
+        return;
+      }
+      updateItem(next.id, { status: 'compressing', progress: 0, error: undefined });
+      try {
+        const compressed = await compressImage(next.file, {
+          quality: settings.quality,
+          format: compressionFormat,
+          forceWebp: animated,
+        });
+        const originalAllowed = policyAllowsFormat(policyFormats, fileFormatName(next.file));
+        if (settings.keepOriginal && originalAllowed && compressed.file.size >= next.file.size) {
+          // 编码结果没有更小: 保留原图与原始文件名
+          updateItem(next.id, {
+            status: 'pending',
+            compressedReady: true,
+            uploadFile: undefined,
+            compressionError: undefined,
+            compressedSize: compressed.file.size,
+          });
+          return;
         }
+        if (formatOverride && formatNoticeRef.current !== policyId) {
+          formatNoticeRef.current = policyId;
+          toast.info(
+            t('upload.error.policyFormatOverride', {
+              format: formatLabel(compressionFormat),
+            }),
+          );
+        }
+        updateItem(next.id, {
+          status: 'pending',
+          compressedReady: true,
+          uploadFile: compressed.file,
+          compressionError: undefined,
+          compressedSize: compressed.file.size,
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : t('upload.error.compressFailed');
+        if (settings.failure === 'skip') {
+          updateItem(next.id, { status: 'skipped', progress: 0, compressionError: message });
+          return;
+        }
+        updateItem(next.id, {
+          status: 'pending',
+          compressedReady: true,
+          compressionError: message,
+        });
+      }
+    },
+    [compressionFormat, formatOverride, policyFormats, policyId, settings, t, updateItem],
+  );
 
+  useEffect(() => {
+    if (!canUpload || !settings.compression || compressingRef.current !== null) return;
+    // 只保留上限内的已压缩待上传图片; 上传开始后名额会随之释放.
+    const retained = queue.filter(
+      (item) => item.status === 'pending' && item.uploadFile !== undefined,
+    ).length;
+    if (retained >= MAX_COMPRESSED_PENDING) return;
+    const next = queue.find((item) => item.status === 'pending' && !item.compressedReady);
+    if (!next) return;
+    compressingRef.current = next.id;
+    void compressItem(next).finally(() => {
+      compressingRef.current = null;
+      setWorkTick((tick) => tick + 1);
+    });
+  }, [queue, canUpload, settings.compression, compressItem, workTick]);
+
+  // 上传队列: 按列表顺序等待压缩完成后上传, 并发数受用户组上限约束.
+  const uploadItem = useCallback(
+    async (next: UploadItem, targetPolicy: number) => {
+      const payload = uploadItemPayload(next);
+      try {
         const sizeError = fileSizeError(payload.size);
         if (sizeError !== null) {
           toast.error(sizeError);
@@ -360,7 +393,8 @@ export default function UploadPage() {
           },
           payload,
         );
-        updateItem(next.id, { status: 'done', progress: 100, result });
+        // 上传完成后释放压缩副本, 只保留记录与原始文件预览.
+        updateItem(next.id, { status: 'done', progress: 100, result, uploadFile: undefined });
       } catch (error) {
         updateItem(next.id, {
           status: 'failed',
@@ -373,9 +407,10 @@ export default function UploadPage() {
         });
       } finally {
         activeRef.current.delete(next.id);
+        setWorkTick((tick) => tick + 1);
       }
     },
-    [updateItem, t, settings, policyFormats, fileSizeError, compressionFormat, formatOverride],
+    [fileSizeError, policyFormats, t, updateItem],
   );
 
   useEffect(() => {
@@ -385,13 +420,28 @@ export default function UploadPage() {
     const started: UploadItem[] = [];
     for (const item of queue) {
       if (slots <= 0) break;
-      if (item.status !== 'pending' || !item.armed || activeRef.current.has(item.id)) continue;
+      if (
+        item.status === 'done' ||
+        item.status === 'skipped' ||
+        item.status === 'failed' ||
+        item.status === 'uploading'
+      ) {
+        continue;
+      }
+      // 列表靠前的图片仍在压缩时, 后续图片不得插队.
+      if (item.status === 'compressing') break;
+      if (!item.armed) continue;
+      if (settings.compression && !item.compressedReady) break;
+      if (activeRef.current.has(item.id)) continue;
       activeRef.current.add(item.id);
       started.push(item);
       slots -= 1;
     }
-    for (const item of started) void processItem(item, policyId);
-  }, [queue, canUpload, policyId, concurrency, processItem]);
+    for (const item of started) void uploadItem(item, policyId);
+  }, [queue, canUpload, policyId, concurrency, settings.compression, uploadItem, workTick]);
+
+  // 压缩不阻塞清空列表: 清空只等待真正进行中的上传结束.
+  const hasActiveUpload = useMemo(() => queue.some((item) => item.status === 'uploading'), [queue]);
 
   const stats = useMemo(() => {
     let bytes = 0;
@@ -432,14 +482,19 @@ export default function UploadPage() {
   }, [queue]);
 
   const waiting = useMemo(
-    () => queue.filter((item) => item.status === 'pending' && !item.armed).length,
+    () =>
+      queue.filter(
+        (item) => (item.status === 'pending' || item.status === 'compressing') && !item.armed,
+      ).length,
     [queue],
   );
 
   const startUploads = useCallback(() => {
     setQueue((current) =>
       current.map((item) =>
-        item.status === 'pending' && !item.armed ? { ...item, armed: true } : item,
+        (item.status === 'pending' || item.status === 'compressing') && !item.armed
+          ? { ...item, armed: true }
+          : item,
       ),
     );
   }, []);
@@ -642,14 +697,14 @@ export default function UploadPage() {
                     size="icon"
                     className="text-destructive hover:text-destructive border-destructive/40 hover:bg-destructive/10 rounded-full"
                     aria-label={t('upload.clear')}
-                    disabled={stats.uploading > 0}
+                    disabled={hasActiveUpload}
                     onClick={clearQueue}
                   >
                     <Trash2 className="size-4" />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent>
-                  {stats.uploading > 0 ? t('upload.clearBlocked') : t('upload.clear')}
+                  {hasActiveUpload ? t('upload.clearBlocked') : t('upload.clear')}
                 </TooltipContent>
               </Tooltip>
               <Tooltip>
