@@ -156,6 +156,9 @@ type OIDCProviderAllocationResult struct {
 
 // PublicOIDCProviders 返回已启用的提供方, 供登录页展示.
 func (a *Auth) PublicOIDCProviders() ([]OIDCPublicProvider, error) {
+	if !a.settings.Bool("experimental_oidc_enabled", false) {
+		return []OIDCPublicProvider{}, nil
+	}
 	var providers []model.OIDCProvider
 	if err := a.db.Select("id", "name", "icon_url").
 		Where("enabled = ?", true).

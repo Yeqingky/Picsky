@@ -81,7 +81,8 @@ cd web && npm run dev                # 前端 dev server, 代理 /api 到后端
 ## TODO
 
 - [ ] 支持 [ZFile](https://api.zfile.vip/) SFTP [LSKY-Pro](https://github.com/lsky-org/lsky-pro) [简单图床](https://github.com/icret/EasyImages2.0) [CloudFlare ImgBed](https://cfbed.sanyue.de/api/) [Telegram Bot](https://cfbed.sanyue.de/deployment/configuration.html)
-
+- [ ] 新增实验性功能; 将API密钥和OIDC移动至实验性功能
+- [ ] 新增苹果实况照片(Live)
 
 ## 许可
 

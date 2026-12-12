@@ -67,7 +67,8 @@ export default function RegisterPage() {
     ? emailDomain
     : (emailDomains[0] ?? '');
   const captchaConfig: CaptchaConfig | undefined = captchaQuery.data;
-  const captchaRequired = (captchaConfig?.provider ?? 'none') !== 'none';
+  const captchaRequired =
+    (captchaConfig?.provider ?? 'none') !== 'none' && captchaConfig?.register_enabled === true;
 
   if (isLoading || siteQuery.isPending)
     return <AuthCardSkeleton fields={4} captcha={captchaQuery.isPending || captchaRequired} />;
@@ -278,7 +279,9 @@ export default function RegisterPage() {
         />
       </div>
 
-      <CaptchaWidget config={captchaConfig} onToken={setCaptchaToken} resetSignal={resetSignal} />
+      {captchaRequired && (
+        <CaptchaWidget config={captchaConfig} onToken={setCaptchaToken} resetSignal={resetSignal} />
+      )}
 
       <Button type="submit" size="lg" disabled={submitting || registerDisabled}>
         {submitting ? t('auth.register.submitting') : t('auth.register.submit')}

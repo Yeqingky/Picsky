@@ -1,4 +1,4 @@
-import { Children, isValidElement, useState } from 'react';
+import { Children, isValidElement, useEffect, useRef, useState } from 'react';
 import type { ReactElement, ReactNode } from 'react';
 import { Tabs as Kumo } from '@cloudflare/kumo/components/tabs';
 import { cn } from '@/lib/utils';
@@ -28,6 +28,33 @@ export function Tabs({ value, defaultValue, onValueChange, className, children }
   const [internal, setInternal] = useState<string | undefined>(defaultValue ?? fallback);
   const active = value ?? internal;
   const activePanel = panels.find((panel) => panel.props.value === active);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+
+    const revealActive = () => {
+      const list = root.querySelector<HTMLElement>('.kumo-tabs-list');
+      const tab = root.querySelector<HTMLElement>('[data-kumo-part="tab"][aria-selected="true"]');
+      if (!list || !tab || list.scrollWidth <= list.clientWidth) return;
+      const listRect = list.getBoundingClientRect();
+      const tabRect = tab.getBoundingClientRect();
+      const fadeWidth = 48;
+      let delta = 0;
+      if (tabRect.left - listRect.left < fadeWidth) {
+        delta = tabRect.left - listRect.left - fadeWidth;
+      } else if (listRect.right - tabRect.right < fadeWidth) {
+        delta = fadeWidth - (listRect.right - tabRect.right);
+      }
+      if (delta !== 0) list.scrollBy({ left: delta, behavior: 'smooth' });
+    };
+
+    revealActive();
+    const observer = new ResizeObserver(revealActive);
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [active, triggers.length]);
 
   const handleValueChange = (next: string) => {
     if (value === undefined) setInternal(next);
@@ -35,7 +62,7 @@ export function Tabs({ value, defaultValue, onValueChange, className, children }
   };
 
   return (
-    <div className={cn('flex flex-col gap-2', className)}>
+    <div ref={rootRef} className={cn('flex flex-col gap-2', className)}>
       <Kumo
         className="w-fit max-w-full"
         tabs={triggers.map((trigger) => ({

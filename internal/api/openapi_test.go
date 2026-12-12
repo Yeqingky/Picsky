@@ -9,8 +9,39 @@ import (
 	"github.com/yeqingky/Picsky/internal/model"
 )
 
+func enableAPIKeysForTest(t *testing.T, s *server) {
+	t.Helper()
+	if err := s.svc.Settings.Update(map[string]string{
+		"experimental_api_keys_enabled": "true",
+	}); err != nil {
+		t.Fatalf("启用 API 密钥失败: %v", err)
+	}
+}
+
+func TestAPIEndpointsHiddenWhenDisabled(t *testing.T) {
+	s := newServer(t)
+	cookie, _ := s.bootstrap()
+	keys := s.raw(http.MethodGet, "/api/internal/keys", nil, nil, []*http.Cookie{cookie})
+	if keys.Status != http.StatusNotFound {
+		t.Fatalf("API 密钥关闭时端点应返回 404, 实际 %d %s", keys.Status, string(keys.Body))
+	}
+	open := s.raw(http.MethodGet, "/api/v1/drivers", nil, nil, nil)
+	if open.Status != http.StatusNotFound {
+		t.Fatalf("OpenAPI 关闭时端点应返回 404, 实际 %d %s", open.Status, string(open.Body))
+	}
+
+	enableAPIKeysForTest(t, s)
+	if list := s.raw(http.MethodGet, "/api/internal/keys", nil, nil, []*http.Cookie{cookie}); list.Status != http.StatusOK {
+		t.Fatalf("启用后密钥列表应可用: %d %s", list.Status, string(list.Body))
+	}
+	if unauthorized := s.raw(http.MethodGet, "/api/v1/drivers", nil, nil, nil); unauthorized.Status != http.StatusUnauthorized {
+		t.Fatalf("启用后 OpenAPI 应要求密钥认证: %d %s", unauthorized.Status, string(unauthorized.Body))
+	}
+}
+
 func TestWebAndOpenAPIAuthAreIsolated(t *testing.T) {
 	s := newServer(t)
+	enableAPIKeysForTest(t, s)
 	cookie, policyID := s.bootstrap()
 
 	created := s.json(http.MethodPost, "/api/internal/keys", map[string]any{"name": "CI"}, []*http.Cookie{cookie})
@@ -71,6 +102,7 @@ func TestWebAndOpenAPIAuthAreIsolated(t *testing.T) {
 
 func TestAPIKeyUploadPermissionCanBeDisabled(t *testing.T) {
 	s := newServer(t)
+	enableAPIKeysForTest(t, s)
 	cookie, policyID := s.bootstrap()
 
 	created := s.json(http.MethodPost, "/api/internal/keys", map[string]any{
@@ -101,6 +133,7 @@ func TestAPIKeyUploadPermissionCanBeDisabled(t *testing.T) {
 
 func TestAPIKeyDeletionInvalidatesOpenAPIAccess(t *testing.T) {
 	s := newServer(t)
+	enableAPIKeysForTest(t, s)
 	cookie, _ := s.bootstrap()
 
 	created := s.json(http.MethodPost, "/api/internal/keys", map[string]any{"name": "temp"}, []*http.Cookie{cookie})
@@ -120,6 +153,7 @@ func TestAPIKeyDeletionInvalidatesOpenAPIAccess(t *testing.T) {
 
 func TestOpenAPIPoliciesFollowKeyPermissions(t *testing.T) {
 	s := newServer(t)
+	enableAPIKeysForTest(t, s)
 	cookie, policyID := s.bootstrap()
 
 	created := s.json(http.MethodPost, "/api/internal/keys", map[string]any{"name": "policies"}, []*http.Cookie{cookie})

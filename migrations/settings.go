@@ -10,7 +10,10 @@ var DefaultSettings = map[string]string{
 	"email_verification_enabled":      "false",
 	"registration_email_allowlist":    "",
 	"referrer_allowlist":              "",
-	"captcha_provider":                "none",
+	"captcha_register_enabled":        "false",
+	"captcha_login_enabled":           "false",
+	"captcha_password_reset_enabled":  "false",
+	"captcha_provider":                "cap",
 	"captcha_endpoint":                "",
 	"captcha_site_key":                "",
 	"captcha_secret":                  "",
@@ -28,6 +31,8 @@ var DefaultSettings = map[string]string{
 	"delete_object_on_last_reference": "true",
 	"gallery_page_size":               "40",
 	"log_retention_days":              "90",
+	"experimental_oidc_enabled":       "false",
+	"experimental_api_keys_enabled":   "false",
 }
 
 // SecretSettingKeys 是需要加密存储的设置键.
@@ -63,7 +68,10 @@ var SettingDefinitions = []SettingDefinition{
 	{Key: "register_enabled", Label: "开放注册", Type: "bool", Group: "注册与安全"},
 	{Key: "email_verification_enabled", Label: "注册需要邮箱验证", Type: "bool", Group: "注册与安全"},
 	{Key: "registration_email_allowlist", Label: "邮箱域名白名单", Type: "string", Group: "注册与安全", Help: "逗号分隔的邮箱域名; 精确匹配; 留空不限制"},
-	{Key: "captcha_provider", Label: "人机验证", Type: "select", Group: "注册与安全", Options: []string{"none", "cap", "turnstile"}},
+	{Key: "captcha_register_enabled", Label: "注册人机验证", Type: "bool", Group: "注册与安全"},
+	{Key: "captcha_login_enabled", Label: "登录人机验证", Type: "bool", Group: "注册与安全"},
+	{Key: "captcha_password_reset_enabled", Label: "密码找回人机验证", Type: "bool", Group: "注册与安全"},
+	{Key: "captcha_provider", Label: "人机验证服务商", Type: "select", Group: "注册与安全", Options: []string{"cap", "turnstile"}},
 	{Key: "captcha_endpoint", Label: "人机验证服务地址", Type: "string", Group: "注册与安全", Help: "Cap 自建实例地址, 例如 https://cap.example.com; Turnstile 留空"},
 	{Key: "captcha_site_key", Label: "人机验证站点 Key", Type: "string", Group: "注册与安全"},
 	{Key: "captcha_secret", Label: "人机验证秘钥", Type: "password", Group: "注册与安全", Help: "加密存储; 留空表示不修改; 提供方或服务地址变化时清空, 需重新填写"},
@@ -87,4 +95,7 @@ var SettingDefinitions = []SettingDefinition{
 	{Key: "delete_object_on_last_reference", Label: "引用归零时删除外部对象", Type: "bool", Group: "存储默认", Help: "仅在策略后端声明 delete 能力时生效"},
 
 	{Key: "log_retention_days", Label: "审计日志保留天数", Type: "int", Group: "维护"},
+
+	{Key: "experimental_oidc_enabled", Label: "第三方登录 (OIDC)", Type: "bool", Group: "实验性功能", Help: "关闭时隐藏第三方登录设置与登录入口"},
+	{Key: "experimental_api_keys_enabled", Label: "API 密钥", Type: "bool", Group: "实验性功能", Help: "关闭时隐藏侧边栏 API 密钥入口"},
 }

@@ -20,6 +20,7 @@ export const adminSystem = {
       privacy: '隐私',
       quota: '格式与大小',
       other: '其他',
+      experimental: '实验性功能',
     },
 
     field: {
@@ -42,7 +43,10 @@ export const adminSystem = {
       referrerAllowlist: 'Referrer 白名单',
       referrerAllowlistHint:
         '一行一个域名; 命中域名后缀时发送 Referer (例如 a.com 匹配 x.a.com); 留空全部禁止',
-      captchaProvider: '人机验证',
+      captchaRegister: '注册',
+      captchaLogin: '登录',
+      captchaPasswordReset: '密码找回',
+      captchaProvider: '服务商',
       captchaEndpoint: '人机验证服务地址',
       captchaEndpointHint: '仅 Cap 使用: 自建 Cap 实例的地址',
       captchaSiteKey: '站点 Key',
@@ -71,6 +75,10 @@ export const adminSystem = {
       deleteObjectHint: '仅在存储后端声明 delete 能力时生效',
       galleryPageSize: '图库每页数量',
       logRetention: '审计日志保留天数',
+      experimentalOIDC: '第三方登录 (OIDC)',
+      experimentalOIDCHint: '关闭时隐藏第三方登录设置与登录入口',
+      experimentalAPIKeys: 'API 密钥',
+      experimentalAPIKeysHint: '关闭时隐藏侧边栏 API 密钥入口',
     },
 
     validation: {
@@ -142,7 +150,6 @@ export const adminSystem = {
 
   options: {
     captcha: {
-      none: '关闭',
       cap: 'Cap',
       turnstile: 'Cloudflare Turnstile',
     },

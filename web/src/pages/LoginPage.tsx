@@ -52,7 +52,8 @@ export default function LoginPage() {
     staleTime: Infinity,
   });
   const captchaConfig: CaptchaConfig | undefined = captchaQuery.data;
-  const captchaRequired = (captchaConfig?.provider ?? 'none') !== 'none';
+  const captchaRequired =
+    (captchaConfig?.provider ?? 'none') !== 'none' && captchaConfig?.login_enabled === true;
 
   if (isLoading)
     return (
@@ -183,7 +184,13 @@ export default function LoginPage() {
           </div>
         )}
 
-        <CaptchaWidget config={captchaConfig} onToken={setCaptchaToken} resetSignal={resetSignal} />
+        {captchaRequired && (
+          <CaptchaWidget
+            config={captchaConfig}
+            onToken={setCaptchaToken}
+            resetSignal={resetSignal}
+          />
+        )}
 
         <Button type="submit" size="lg" disabled={submitting}>
           {submitting ? t('auth.login.submitting') : t('auth.login.submit')}

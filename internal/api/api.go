@@ -82,9 +82,11 @@ func (s *Server) Register(router *gin.Engine) {
 	user.DELETE("/images/:id", s.deleteImage)
 	user.POST("/images/batch-delete", s.batchDeleteImages)
 	user.GET("/policies", s.userPolicies)
-	user.GET("/keys", s.listKeys)
-	user.POST("/keys", s.createKey)
-	user.DELETE("/keys/:id", s.deleteKey)
+
+	keys := group.Group("/keys", s.requireAPIKeysEnabled(), s.auth.Required())
+	keys.GET("", s.listKeys)
+	keys.POST("", s.createKey)
+	keys.DELETE("/:id", s.deleteKey)
 
 	admin := group.Group("/admin", s.auth.Required(), s.requireAdminArea())
 	admin.GET("/stats", s.adminStats)
@@ -142,12 +144,23 @@ func (s *Server) Register(router *gin.Engine) {
 	logs := admin.Group("/logs", middleware.Require(model.PermViewLogs))
 	logs.GET("", s.adminListLogs)
 
-	open := router.Group(config.OpenAPIPrefix, s.auth.APIKeyRequired())
+	open := router.Group(config.OpenAPIPrefix, s.requireAPIKeysEnabled(), s.auth.APIKeyRequired())
 	open.GET("/drivers", middleware.RequireAPIKeyScope(model.APIKeyScopeDrivers), s.openAPIDrivers)
 	open.GET("/policies", middleware.RequireAPIKeyScope(model.APIKeyScopeDrivers), s.openAPIPolicies)
 	open.POST("/upload", middleware.RequireAPIKeyScope(model.APIKeyScopeUpload), s.openAPIUpload)
 
 	s.mountFrontend(router)
+}
+
+// requireAPIKeysEnabled 在实验性 API 密钥关闭时隐藏全部相关端点.
+func (s *Server) requireAPIKeysEnabled() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if !s.svc.Settings.Bool("experimental_api_keys_enabled", false) {
+			c.AbortWithStatusJSON(apperr.ErrNotFound.Status, apperr.ErrNotFound)
+			return
+		}
+		c.Next()
+	}
 }
 
 // requireAdminArea 限制后台区域入口: 具备任一管理权限位才可访问.
@@ -250,6 +263,8 @@ func (s *Server) publicSite(c *gin.Context) {
 		"captcha":                    s.svc.Captcha.Public(),
 		"registration_email_domains": splitEmailDomains(s.svc.Settings.String("registration_email_allowlist")),
 		"referrer_allowlist":         splitReferrerAllowlist(s.svc.Settings.String("referrer_allowlist")),
+		"oidc_enabled":               s.svc.Settings.Bool("experimental_oidc_enabled", false),
+		"api_keys_enabled":           s.svc.Settings.Bool("experimental_api_keys_enabled", false),
 		"oidc_providers":             providers,
 	})
 }

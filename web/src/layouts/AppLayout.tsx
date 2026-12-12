@@ -22,7 +22,7 @@ import { DropdownMenu } from '@cloudflare/kumo/components/dropdown';
 import { Sidebar, useSidebar } from '@cloudflare/kumo/components/sidebar';
 import { cn } from '../lib/utils';
 import { useAuth } from '../hooks/useAuth';
-import { useReferrerPolicy, useSiteName } from '../hooks/useSite';
+import { useReferrerPolicy, useSiteInfo, useSiteName } from '../hooks/useSite';
 import { cravatarAvatarUrl } from '../utils/avatar';
 import { isAdminVisible, hasPermission } from '../utils/permissions';
 import type { PermissionName } from '../api/types';
@@ -41,14 +41,16 @@ interface NavItem {
   children?: NavItem[];
 }
 
-function buildNavItems(permissions: readonly string[]): NavItem[] {
+function buildNavItems(permissions: readonly string[], apiKeysEnabled: boolean): NavItem[] {
   const items: NavItem[] = [
     { key: 'dashboard', labelKey: 'nav.dashboard', path: '/', icon: GaugeIcon },
     { key: 'upload', labelKey: 'nav.upload', path: '/upload', icon: CloudArrowUpIcon },
     { key: 'gallery', labelKey: 'nav.gallery', path: '/gallery', icon: ImagesIcon },
-    { key: 'keys', labelKey: 'nav.keys', path: '/keys', icon: KeyIcon },
-    { key: 'profile', labelKey: 'nav.profile', path: '/profile', icon: UserIcon },
   ];
+  if (apiKeysEnabled) {
+    items.push({ key: 'keys', labelKey: 'nav.keys', path: '/keys', icon: KeyIcon });
+  }
+  items.push({ key: 'profile', labelKey: 'nav.profile', path: '/profile', icon: UserIcon });
 
   if (!isAdminVisible(permissions)) return items;
 
@@ -137,9 +139,14 @@ function SidebarBrand() {
 function NavList() {
   const { t } = useTranslation();
   const { permissions } = useAuth();
+  const { data: siteInfo } = useSiteInfo();
   const { state, isMobile, setOpenMobile } = useSidebar();
   const location = useLocation();
-  const navItems = useMemo(() => buildNavItems(permissions), [permissions]);
+  const apiKeysEnabled = siteInfo?.api_keys_enabled === true;
+  const navItems = useMemo(
+    () => buildNavItems(permissions, apiKeysEnabled),
+    [permissions, apiKeysEnabled],
+  );
   const adminItem = navItems.find((item) => item.children);
   const adminSelected = adminItem
     ? adminItem.children!.some((child) => location.pathname === child.path)

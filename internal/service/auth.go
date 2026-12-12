@@ -155,7 +155,7 @@ func (a *Auth) Register(ctx context.Context, in RegisterInput, ip, userAgent str
 	if !a.settings.Bool("register_enabled", true) {
 		return nil, apperr.ErrRegisterDisabled
 	}
-	if err := a.captcha.Verify(ctx, in.CaptchaToken, ip); err != nil {
+	if err := a.captcha.Verify(ctx, in.CaptchaToken, ip, CaptchaScopeRegister); err != nil {
 		return nil, err
 	}
 
@@ -289,7 +289,7 @@ func (a *Auth) Login(ctx context.Context, in LoginInput, ip, userAgent string) (
 	if challenge := strings.TrimSpace(in.LoginChallenge); challenge != "" {
 		return a.loginWithChallenge(challenge, in.TOTPCode, ip, userAgent)
 	}
-	if err := a.captcha.Verify(ctx, in.CaptchaToken, ip); err != nil {
+	if err := a.captcha.Verify(ctx, in.CaptchaToken, ip, CaptchaScopeLogin); err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(in.TOTPCode) != "" {
@@ -759,7 +759,7 @@ func (a *Auth) allowPasswordReset(ip, email string) bool {
 
 // RequestPasswordReset 对已注册邮箱发送找回链接; 对不存在或已封禁的账号保持相同响应.
 func (a *Auth) RequestPasswordReset(ctx context.Context, email, captchaToken, ip string) error {
-	if err := a.captcha.Verify(ctx, captchaToken, ip); err != nil {
+	if err := a.captcha.Verify(ctx, captchaToken, ip, CaptchaScopePasswordReset); err != nil {
 		return err
 	}
 	email = normalizeEmail(email)

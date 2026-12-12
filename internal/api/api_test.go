@@ -785,8 +785,15 @@ func TestHealthAndAuthFlow(t *testing.T) {
 	}
 
 	site := s.raw(http.MethodGet, "/api/internal/site", nil, nil, nil)
-	if site.Status != http.StatusOK || s.decode(site)["password_reset_enabled"] != false {
+	sitePayload := s.decode(site)
+	if site.Status != http.StatusOK || sitePayload["password_reset_enabled"] != false {
 		t.Errorf("未配置 SMTP 时找回密码应不可用: %s", string(site.Body))
+	}
+	if sitePayload["oidc_enabled"] != false || sitePayload["api_keys_enabled"] != false {
+		t.Errorf("实验性功能默认应关闭: %s", string(site.Body))
+	}
+	if providers, ok := sitePayload["oidc_providers"].([]any); !ok || len(providers) != 0 {
+		t.Errorf("OIDC 关闭时不应公开提供方: %s", string(site.Body))
 	}
 	if err := s.svc.Settings.Update(map[string]string{
 		"smtp_host": "smtp.example.com",
@@ -914,6 +921,46 @@ func TestHealthAndAuthFlow(t *testing.T) {
 	}
 }
 
+func TestCaptchaPublicConfigurationRequiresSwitch(t *testing.T) {
+	s := newServer(t)
+	if err := s.svc.Settings.Update(map[string]string{
+		"captcha_provider": "turnstile",
+		"captcha_site_key": "turnstile-site-key",
+	}); err != nil {
+		t.Fatalf("配置人机验证失败: %v", err)
+	}
+	config := s.decode(s.raw(http.MethodGet, "/api/internal/auth/captcha", nil, nil, nil))
+	if config["provider"] != "none" || config["site_key"] != "" ||
+		config["register_enabled"] != false || config["login_enabled"] != false || config["password_reset_enabled"] != false {
+		t.Errorf("未开启开关时不应公开人机验证配置: %v", config)
+	}
+	if err := s.svc.Settings.Update(map[string]string{"captcha_login_enabled": "true"}); err != nil {
+		t.Fatalf("启用人机验证失败: %v", err)
+	}
+	config = s.decode(s.raw(http.MethodGet, "/api/internal/auth/captcha", nil, nil, nil))
+	if config["provider"] != "turnstile" || config["site_key"] != "turnstile-site-key" ||
+		config["login_enabled"] != true || config["register_enabled"] != false || config["password_reset_enabled"] != false {
+		t.Errorf("登录开关应只启用登录人机验证: %v", config)
+	}
+}
+
+func TestPasswordResetCaptchaRequiresToken(t *testing.T) {
+	s := newServer(t)
+	if err := s.svc.Settings.Update(map[string]string{
+		"captcha_provider":               "turnstile",
+		"captcha_site_key":               "turnstile-site-key",
+		"captcha_password_reset_enabled": "true",
+	}); err != nil {
+		t.Fatalf("配置密码找回人机验证失败: %v", err)
+	}
+	request := s.json(http.MethodPost, "/api/internal/auth/password/reset/request", map[string]any{
+		"email": "missing@example.com",
+	}, nil)
+	if request.Status != http.StatusBadRequest || s.decode(request)["code"] != "captcha_failed" {
+		t.Errorf("密码找回应校验人机验证: %d %s", request.Status, string(request.Body))
+	}
+}
+
 func TestPasswordResetDisablesTotp(t *testing.T) {
 	s := newServer(t)
 	smtpPort, messages := smtpCaptureServer(t)
@@ -951,7 +998,6 @@ func TestPasswordResetDisablesTotp(t *testing.T) {
 	if !ok || details["totp_required"] != true {
 		t.Fatalf("重置前登录应返回 TOTP 挑战: %s", string(beforeResetLogin.Body))
 	}
-
 	request := s.json(http.MethodPost, "/api/internal/auth/password/reset/request", map[string]any{
 		"email": "RESET@EXAMPLE.COM",
 	}, nil)

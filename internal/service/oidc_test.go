@@ -275,7 +275,10 @@ func runTestOIDCBindFlow(t *testing.T, f *fixture, fake *fakeOIDCProvider, provi
 
 func TestOIDCLoginCreatesUserAndMapsGroup(t *testing.T) {
 	f := newFixture(t)
-	if err := f.svc.Settings.Update(map[string]string{"site_url": "https://picsky.example.com"}); err != nil {
+	if err := f.svc.Settings.Update(map[string]string{
+		"site_url":                  "https://picsky.example.com",
+		"experimental_oidc_enabled": "true",
+	}); err != nil {
 		t.Fatalf("设置站点地址失败: %v", err)
 	}
 	fake := newFakeOIDCProvider(t, "test-client")

@@ -90,12 +90,13 @@ export default function ProfilePage() {
   const bindingsQuery = useQuery({
     queryKey: ['auth', 'oidc-bindings'],
     queryFn: authApi.oidcBindings,
-    enabled: Boolean(user),
+    enabled: Boolean(user) && siteInfo?.oidc_enabled === true,
     staleTime: 30_000,
     refetchOnWindowFocus: false,
     retry: false,
   });
   const bindings = useMemo(() => bindingsQuery.data ?? [], [bindingsQuery.data]);
+  const oidcEnabled = siteInfo?.oidc_enabled === true;
   const providers = useMemo(() => siteInfo?.oidc_providers ?? [], [siteInfo?.oidc_providers]);
   const oidcRows = useMemo(() => {
     const boundByProvider = new Map<number, OIDCBinding>(
@@ -344,7 +345,7 @@ export default function ProfilePage() {
           )}
         </SectionCard>
 
-        {oidcRows.length > 0 && (
+        {oidcEnabled && oidcRows.length > 0 && (
           <SectionCard title={t('account.profile.oidcSection')}>
             {bindingsQuery.isPending ? (
               <div className="flex flex-col gap-3">

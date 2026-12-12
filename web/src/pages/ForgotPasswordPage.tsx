@@ -33,7 +33,9 @@ export default function ForgotPasswordPage() {
     staleTime: Infinity,
   });
   const captchaConfig: CaptchaConfig | undefined = captchaQuery.data;
-  const captchaRequired = (captchaConfig?.provider ?? 'none') !== 'none';
+  const captchaRequired =
+    (captchaConfig?.provider ?? 'none') !== 'none' &&
+    captchaConfig?.password_reset_enabled === true;
   const siteQuery = useSiteInfo();
   const siteInfo = siteQuery.data;
 
@@ -71,7 +73,6 @@ export default function ForgotPasswordPage() {
       setError(t('auth.login.captchaRequired'));
       return;
     }
-
     setError(null);
     setSubmitting(true);
     try {
@@ -127,11 +128,13 @@ export default function ForgotPasswordPage() {
               autoFocus
             />
           </div>
-          <CaptchaWidget
-            config={captchaConfig}
-            onToken={setCaptchaToken}
-            resetSignal={resetSignal}
-          />
+          {captchaRequired && (
+            <CaptchaWidget
+              config={captchaConfig}
+              onToken={setCaptchaToken}
+              resetSignal={resetSignal}
+            />
+          )}
           <Button type="submit" size="lg" disabled={submitting}>
             {submitting ? t('auth.passwordRecovery.submitting') : t('auth.passwordRecovery.submit')}
           </Button>

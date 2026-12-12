@@ -19,6 +19,13 @@ const (
 	CaptchaTurnstile = "turnstile"
 )
 
+// 人机验证场景.
+const (
+	CaptchaScopeRegister      = "register"
+	CaptchaScopeLogin         = "login"
+	CaptchaScopePasswordReset = "password_reset"
+)
+
 // turnstileVerifyURL 是 Cloudflare Turnstile 的校验地址.
 const turnstileVerifyURL = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
 
@@ -30,9 +37,12 @@ type Captcha struct {
 
 // CaptchaPublic 是下发给前端的公开配置.
 type CaptchaPublic struct {
-	Provider    string `json:"provider"`
-	SiteKey     string `json:"site_key"`
-	APIEndpoint string `json:"api_endpoint,omitempty"`
+	Provider             string `json:"provider"`
+	SiteKey              string `json:"site_key"`
+	APIEndpoint          string `json:"api_endpoint,omitempty"`
+	RegisterEnabled      bool   `json:"register_enabled"`
+	LoginEnabled         bool   `json:"login_enabled"`
+	PasswordResetEnabled bool   `json:"password_reset_enabled"`
 }
 
 // NewCaptcha 创建人机验证服务.
@@ -43,7 +53,7 @@ func NewCaptcha(settings *Settings) *Captcha {
 	}
 }
 
-// Provider 返回当前提供方.
+// Provider 返回当前人机验证服务商.
 func (c *Captcha) Provider() string {
 	provider := strings.TrimSpace(strings.ToLower(c.settings.String("captcha_provider")))
 	switch provider {
@@ -54,13 +64,41 @@ func (c *Captcha) Provider() string {
 	}
 }
 
-// Enabled 表示是否启用人机验证.
-func (c *Captcha) Enabled() bool { return c.Provider() != CaptchaNone }
+// scopeEnabled 判断指定场景是否启用校验.
+func (c *Captcha) scopeEnabled(scope string) bool {
+	switch scope {
+	case CaptchaScopeRegister:
+		return c.settings.Bool("captcha_register_enabled", false)
+	case CaptchaScopeLogin:
+		return c.settings.Bool("captcha_login_enabled", false)
+	case CaptchaScopePasswordReset:
+		return c.settings.Bool("captcha_password_reset_enabled", false)
+	default:
+		return false
+	}
+}
+
+// Enabled 表示是否有人机验证场景开启.
+func (c *Captcha) Enabled() bool {
+	return c.scopeEnabled(CaptchaScopeRegister) ||
+		c.scopeEnabled(CaptchaScopeLogin) ||
+		c.scopeEnabled(CaptchaScopePasswordReset)
+}
 
 // Public 返回前端渲染所需的公开信息.
 func (c *Captcha) Public() CaptchaPublic {
+	public := CaptchaPublic{
+		RegisterEnabled:      c.scopeEnabled(CaptchaScopeRegister),
+		LoginEnabled:         c.scopeEnabled(CaptchaScopeLogin),
+		PasswordResetEnabled: c.scopeEnabled(CaptchaScopePasswordReset),
+	}
 	provider := c.Provider()
-	public := CaptchaPublic{Provider: provider, SiteKey: c.settings.String("captcha_site_key")}
+	if provider == CaptchaNone || !c.Enabled() {
+		public.Provider = CaptchaNone
+		return public
+	}
+	public.Provider = provider
+	public.SiteKey = c.settings.String("captcha_site_key")
 	if provider == CaptchaCap {
 		endpoint := strings.TrimRight(strings.TrimSpace(c.settings.String("captcha_endpoint")), "/")
 		if endpoint != "" && public.SiteKey != "" {
@@ -70,8 +108,11 @@ func (c *Captcha) Public() CaptchaPublic {
 	return public
 }
 
-// Verify 校验客户端票据; 未启用时直接放行.
-func (c *Captcha) Verify(ctx context.Context, token, remoteIP string) error {
+// Verify 校验指定场景的客户端票据; 未启用时直接放行.
+func (c *Captcha) Verify(ctx context.Context, token, remoteIP, scope string) error {
+	if !c.scopeEnabled(scope) {
+		return nil
+	}
 	provider := c.Provider()
 	if provider == CaptchaNone {
 		return nil

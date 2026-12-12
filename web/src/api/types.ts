@@ -28,6 +28,10 @@ export interface SiteInfo {
   registration_email_domains: string[];
   /** Referrer 白名单; 命中域名后缀时发送 Referer, 空数组表示全部禁止 */
   referrer_allowlist: string[];
+  /** 第三方登录实验开关 */
+  oidc_enabled: boolean;
+  /** API 密钥实验开关 */
+  api_keys_enabled: boolean;
   /** 已启用的第三方登录提供方 */
   oidc_providers: OIDCPublicProvider[];
 }
@@ -132,6 +136,9 @@ export interface CaptchaConfig {
   site_key: string;
   /** 仅 provider 为 cap 时下发: Cap 实例的 API 前缀, 直接用于 widget 的 data-cap-api-endpoint */
   api_endpoint?: string;
+  register_enabled: boolean;
+  login_enabled: boolean;
+  password_reset_enabled: boolean;
 }
 
 /* ------------------------------------------------------------------ 上传 */

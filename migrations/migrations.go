@@ -15,7 +15,7 @@ import (
 )
 
 // schemaVersion 是当前迁移版本, 每次结构变更递增并追加一个迁移函数.
-const schemaVersion = 25
+const schemaVersion = 26
 
 // SchemaMigration 记录已应用的迁移版本.
 type SchemaMigration struct {
@@ -335,6 +335,46 @@ var steps = map[int]func(*gorm.DB) error{
 		if db.Migrator().HasTable(&model.Setting{}) {
 			if err := db.Where("key = ?", "distribution_path").Delete(&model.Setting{}).Error; err != nil {
 				return fmt.Errorf("清理旧分发路径设置失败: %w", err)
+			}
+		}
+		return nil
+	},
+	26: func(db *gorm.DB) error {
+		// 人机验证改为开关加服务商; 旧版本已配置服务商的实例保持启用, 其余默认关闭.
+		// 实验性功能新增开关, 旧实例统一默认关闭.
+		if !db.Migrator().HasTable(&model.Setting{}) {
+			return nil
+		}
+		captchaEnabled := "false"
+		var provider model.Setting
+		switch err := db.Where("key = ?", "captcha_provider").First(&provider).Error; {
+		case err == nil:
+			switch strings.ToLower(strings.TrimSpace(provider.Value)) {
+			case "cap", "turnstile":
+				captchaEnabled = "true"
+			}
+		case errors.Is(err, gorm.ErrRecordNotFound):
+		default:
+			return fmt.Errorf("读取人机验证设置失败: %w", err)
+		}
+		values := map[string]string{
+			"captcha_register_enabled":       captchaEnabled,
+			"captcha_login_enabled":          captchaEnabled,
+			"captcha_password_reset_enabled": captchaEnabled,
+			"experimental_oidc_enabled":      "false",
+			"experimental_api_keys_enabled":  "false",
+		}
+		now := time.Now().UTC()
+		for key, value := range values {
+			var count int64
+			if err := db.Model(&model.Setting{}).Where("key = ?", key).Count(&count).Error; err != nil {
+				return fmt.Errorf("检查设置 %s 失败: %w", key, err)
+			}
+			if count > 0 {
+				continue
+			}
+			if err := db.Create(&model.Setting{Key: key, Value: value, UpdatedAt: now}).Error; err != nil {
+				return fmt.Errorf("写入设置 %s 失败: %w", key, err)
 			}
 		}
 		return nil

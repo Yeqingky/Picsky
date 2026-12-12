@@ -603,3 +603,55 @@ func TestSequencePolicyMigrationCreatesCounterAndForcesRename(t *testing.T) {
 		t.Errorf("哈希策略不应改变, 实际 %q", hashPolicy.ConflictPolicy)
 	}
 }
+
+func TestExperimentalSettingsMigration(t *testing.T) {
+	cases := []struct {
+		name        string
+		provider    string
+		wantCaptcha string
+	}{
+		{name: "turnstile", provider: "turnstile", wantCaptcha: "true"},
+		{name: "cap", provider: "cap", wantCaptcha: "true"},
+		{name: "none", provider: "none", wantCaptcha: "false"},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			database := newEmailNormalizationTestDB(t, "experimental-settings-"+testCase.name)
+			if err := database.AutoMigrate(&SchemaMigration{}, &model.Setting{}); err != nil {
+				t.Fatalf("准备旧版表结构失败: %v", err)
+			}
+			now := time.Now().UTC()
+			settings := []model.Setting{
+				{Key: "captcha_provider", Value: testCase.provider, UpdatedAt: now},
+			}
+			if err := database.Create(&settings).Error; err != nil {
+				t.Fatalf("写入旧设置失败: %v", err)
+			}
+			if err := database.Create(&SchemaMigration{Version: 25, AppliedAt: now}).Error; err != nil {
+				t.Fatalf("写入旧迁移版本失败: %v", err)
+			}
+			if err := Run(database); err != nil {
+				t.Fatalf("升级迁移失败: %v", err)
+			}
+
+			for _, key := range []string{"captcha_register_enabled", "captcha_login_enabled", "captcha_password_reset_enabled"} {
+				var captcha model.Setting
+				if err := database.Where("key = ?", key).First(&captcha).Error; err != nil {
+					t.Fatalf("读取人机验证开关 %s 失败: %v", key, err)
+				}
+				if captcha.Value != testCase.wantCaptcha {
+					t.Errorf("人机验证开关 %s = %q, 期望 %q", key, captcha.Value, testCase.wantCaptcha)
+				}
+			}
+			for _, key := range []string{"experimental_oidc_enabled", "experimental_api_keys_enabled"} {
+				var setting model.Setting
+				if err := database.Where("key = ?", key).First(&setting).Error; err != nil {
+					t.Fatalf("读取实验性设置 %s 失败: %v", key, err)
+				}
+				if setting.Value != "false" {
+					t.Errorf("实验性设置 %s = %q, 期望 false", key, setting.Value)
+				}
+			}
+		})
+	}
+}
