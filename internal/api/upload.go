@@ -24,8 +24,15 @@ func (s *Server) openAPIUpload(c *gin.Context) {
 
 func (s *Server) handleUpload(c *gin.Context, source string) {
 	principal := middleware.Principal(c)
+	failure := service.UploadRequest{
+		Principal: principal,
+		Source:    source,
+		ClientIP:  clientIP(c),
+		UserAgent: userAgent(c),
+	}
 	permit, err := s.svc.Upload.Preflight(principal)
 	if err != nil {
+		s.svc.Upload.RecordFailure(failure, "preflight", err)
 		s.fail(c, err)
 		return
 	}
@@ -33,6 +40,7 @@ func (s *Server) handleUpload(c *gin.Context, source string) {
 	limit := service.UploadLimit(s.svc.Settings, principal.Group)
 	result, err := httpupload.Read(c, s.cfg.TempDir, s.cfg.UploadMemoryLimit, limit)
 	if err != nil {
+		s.svc.Upload.RecordFailure(failure, "read", err)
 		s.fail(c, err)
 		return
 	}
@@ -40,6 +48,8 @@ func (s *Server) handleUpload(c *gin.Context, source string) {
 
 	policyID, err := result.PolicyID("policy_id")
 	if err != nil {
+		failure.Spooled = result.Spooled
+		s.svc.Upload.RecordFailure(failure, "policy", err)
 		s.fail(c, err)
 		return
 	}
@@ -66,8 +76,15 @@ func (s *Server) handleUpload(c *gin.Context, source string) {
 // uploadBase64 处理 JSON base64 上传.
 func (s *Server) uploadBase64(c *gin.Context) {
 	principal := middleware.Principal(c)
+	failure := service.UploadRequest{
+		Principal: principal,
+		Source:    model.SourceWeb,
+		ClientIP:  clientIP(c),
+		UserAgent: userAgent(c),
+	}
 	permit, err := s.svc.Upload.Preflight(principal)
 	if err != nil {
+		s.svc.Upload.RecordFailure(failure, "preflight", err)
 		s.fail(c, err)
 		return
 	}
@@ -77,6 +94,7 @@ func (s *Server) uploadBase64(c *gin.Context) {
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, base64UploadRequestBodyLimit(limit))
 	payload, err := readBase64UploadPayload(c.Request.Body, s.cfg.TempDir, s.cfg.UploadMemoryLimit, limit)
 	if err != nil {
+		s.svc.Upload.RecordFailure(failure, "read", err)
 		s.fail(c, err)
 		return
 	}

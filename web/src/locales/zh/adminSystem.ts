@@ -1,4 +1,4 @@
-/** 管理区: 系统设置 / 维护队列 / 操作日志 */
+/** 管理区: 系统设置 / 维护队列 / 日志 */
 export const adminSystem = {
   settings: {
     title: '系统设置',
@@ -120,12 +120,12 @@ export const adminSystem = {
   },
 
   logs: {
-    title: '操作日志',
+    title: '日志',
     unauthenticated: '未认证',
     actionPlaceholder: '按动作筛选, 例如 image.delete',
     userIdPlaceholder: '用户 ID',
     userAgent: 'User-Agent',
-    emptyTitle: '暂无操作日志',
+    emptyTitle: '暂无日志',
     emptyDescription: '调整筛选条件或时间范围后重试',
     detailTitle: '日志详情 #{{id}}',
     detailEmpty: '无',

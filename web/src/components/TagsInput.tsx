@@ -55,7 +55,7 @@ export function TagsInput({
     <div
       aria-invalid={invalid || undefined}
       className={cn(
-        'border-input flex min-h-8 w-full min-w-0 flex-wrap items-center gap-1.5 rounded-lg border bg-transparent px-2 py-1 transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:bg-input/30',
+        'flex min-h-8 w-full min-w-0 flex-wrap items-center gap-1.5 rounded-lg bg-transparent px-2 py-1 ring ring-ring/10 transition-shadow focus-within:ring-[1.5px] focus-within:ring-ring/50 aria-invalid:ring-destructive aria-invalid:focus-within:ring-[1.5px] aria-invalid:focus-within:ring-destructive/50 dark:bg-input/30',
       )}
     >
       {value.map((tag, index) => (

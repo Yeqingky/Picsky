@@ -23,6 +23,10 @@ const (
 
 	// maxResponseBytes 限制响应体读取, 防止异常后端拖垮进程.
 	maxResponseBytes = 1 << 20
+
+	// browserUserAgent 与浏览器请求头一起降低 Cloudflare 基础机器人拦截的命中率.
+	browserUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+	browserLanguage  = "zh-CN,zh;q=0.9,en;q=0.8"
 )
 
 // probePNG 是连接测试使用的 1x1 PNG.
@@ -120,7 +124,14 @@ func (a *adapter) Put(ctx context.Context, key string, body io.Reader, size int6
 	}
 	req.ContentLength = int64(len(preamble)) + size + int64(len(epilogue))
 	req.Header.Set("Content-Type", "multipart/form-data; boundary="+boundary)
-	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Accept", "application/json, text/plain, */*")
+	req.Header.Set("Accept-Language", browserLanguage)
+	req.Header.Set("User-Agent", browserUserAgent)
+	req.Header.Set("Origin", a.endpoint.Scheme+"://"+a.endpoint.Host)
+	req.Header.Set("Referer", strings.TrimRight(a.endpoint.String(), "/")+"/")
+	req.Header.Set("Sec-Fetch-Dest", "empty")
+	req.Header.Set("Sec-Fetch-Mode", "cors")
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
 
 	resp, err := a.client.Do(req)
 	if err != nil {
@@ -130,6 +141,9 @@ func (a *adapter) Put(ctx context.Context, key string, body io.Reader, size int6
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
 	if err != nil {
 		return storage.PutResult{}, fmt.Errorf("读取 Telegraph 响应失败: %w", err)
+	}
+	if isCloudflareChallenge(resp, data) {
+		return storage.PutResult{}, fmt.Errorf("Telegraph 上传失败: 站点触发 Cloudflare 防护拦截 (HTTP %d), 请在 Cloudflare 为该域名关闭 /upload 的浏览器完整性检查或托管质询: %s", resp.StatusCode, responseMessage(data))
 	}
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 		return storage.PutResult{}, fmt.Errorf("Telegraph 上传失败: HTTP %d: %s", resp.StatusCode, responseMessage(data))
@@ -204,6 +218,20 @@ func (a *adapter) resolveURL(raw string) (string, error) {
 		return "", errors.New("路径缺少主机名")
 	}
 	return parsed.String(), nil
+}
+
+// isCloudflareChallenge 判断响应是否为 Cloudflare 托管质询或基础浏览器校验.
+func isCloudflareChallenge(resp *http.Response, data []byte) bool {
+	if resp.StatusCode != http.StatusForbidden {
+		return false
+	}
+	if strings.EqualFold(strings.TrimSpace(resp.Header.Get("cf-mitigated")), "challenge") {
+		return true
+	}
+	lowered := bytes.ToLower(data)
+	return bytes.Contains(lowered, []byte("just a moment")) ||
+		bytes.Contains(lowered, []byte("cf-chl")) ||
+		bytes.Contains(lowered, []byte("browser integrity check"))
 }
 
 // responseMessage 提取接口错误文本; 非 JSON 响应截断后返回.

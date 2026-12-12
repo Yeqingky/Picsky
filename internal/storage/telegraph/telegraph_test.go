@@ -51,11 +51,17 @@ func TestPutUploadsMultipartAndPrependsEndpoint(t *testing.T) {
 		gotBody   string
 		gotAuth   string
 		gotMethod string
+		gotUA     string
+		gotOrigin string
+		gotRef    string
 	)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotPath = r.URL.Path
 		gotMethod = r.Method
 		gotAuth = r.Header.Get("Authorization")
+		gotUA = r.Header.Get("User-Agent")
+		gotOrigin = r.Header.Get("Origin")
+		gotRef = r.Header.Get("Referer")
 		if err := r.ParseMultipartForm(1 << 20); err != nil {
 			t.Errorf("解析 multipart 失败: %v", err)
 			return
@@ -87,6 +93,15 @@ func TestPutUploadsMultipartAndPrependsEndpoint(t *testing.T) {
 	}
 	if gotAuth != "" {
 		t.Errorf("公开接口不应携带 Authorization: %q", gotAuth)
+	}
+	if !strings.HasPrefix(gotUA, "Mozilla/5.0") {
+		t.Errorf("User-Agent = %q, 期望浏览器 UA", gotUA)
+	}
+	if gotOrigin != server.URL {
+		t.Errorf("Origin = %q, 期望 %q", gotOrigin, server.URL)
+	}
+	if gotRef != server.URL+"/" {
+		t.Errorf("Referer = %q, 期望 %q", gotRef, server.URL+"/")
 	}
 	if gotFile != "hash.jpg" {
 		t.Errorf("上传文件名 = %q, 期望 hash.jpg", gotFile)
@@ -126,6 +141,22 @@ func TestPutReturnsHTTPError(t *testing.T) {
 	_, err := adapter.Put(context.Background(), "hash.jpg", strings.NewReader("data"), 4, "image/jpeg")
 	if err == nil || !strings.Contains(err.Error(), "文件大小超过20MB限制") {
 		t.Fatalf("错误 = %v, 期望包含接口错误信息", err)
+	}
+}
+
+func TestPutReportsCloudflareChallenge(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=UTF-8")
+		w.Header().Set("CF-Mitigated", "challenge")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`<!DOCTYPE html><html><head><title>Just a moment...</title></head></html>`))
+	}))
+	defer server.Close()
+
+	adapter := newTestAdapter(t, server.URL)
+	_, err := adapter.Put(context.Background(), "hash.jpg", strings.NewReader("data"), 4, "image/jpeg")
+	if err == nil || !strings.Contains(err.Error(), "Cloudflare") {
+		t.Fatalf("错误 = %v, 期望明确提示 Cloudflare 拦截", err)
 	}
 }
 

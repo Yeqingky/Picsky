@@ -1509,6 +1509,57 @@ func TestUploadWebDAVFailureDoesNotExposeResponseBody(t *testing.T) {
 	if strings.Contains(string(upload.Body), responseBody) {
 		t.Errorf("上传响应泄露了 WebDAV 错误响应体: %s", string(upload.Body))
 	}
+
+	var failed model.AuditLog
+	if err := s.db.Where("action = ?", "upload_failed").Order("id DESC").First(&failed).Error; err != nil {
+		t.Fatalf("失败上传未写入日志: %v", err)
+	}
+	if failed.TargetID == nil || *failed.TargetID != policyID {
+		t.Fatalf("失败日志目标策略 = %v, 期望 %d", failed.TargetID, policyID)
+	}
+	if failed.TargetType != "policy" {
+		t.Errorf("失败日志目标类型 = %q, 期望 policy", failed.TargetType)
+	}
+	var detail map[string]any
+	if err := json.Unmarshal([]byte(failed.Detail), &detail); err != nil {
+		t.Fatalf("解析失败日志详情失败: %v", err)
+	}
+	if detail["stage"] != "upload" || detail["error_code"] != "backend_error" {
+		t.Errorf("失败日志详情不完整: %v", detail)
+	}
+	var count int64
+	if err := s.db.Model(&model.AuditLog{}).Where("action = ?", "upload_failed").Count(&count).Error; err != nil {
+		t.Fatalf("统计失败日志失败: %v", err)
+	}
+	if count != 1 {
+		t.Errorf("失败日志条数 = %d, 期望 1", count)
+	}
+}
+
+func TestUploadPolicyParseFailureIsAudited(t *testing.T) {
+	s := newServer(t)
+	cookie, _ := s.bootstrap()
+	result := s.upload("/api/internal/upload", "invalid-policy.png", pngContent(t, 32), map[string]string{
+		"policy_id": "abc",
+	}, map[string]string{}, []*http.Cookie{cookie})
+	if result.Status != http.StatusBadRequest {
+		t.Fatalf("非法策略 ID 应返回 400, 实际 %d %s", result.Status, string(result.Body))
+	}
+
+	var row model.AuditLog
+	if err := s.db.Where("action = ?", "upload_failed").Order("id DESC").First(&row).Error; err != nil {
+		t.Fatalf("解析失败上传未写入日志: %v", err)
+	}
+	var detail map[string]any
+	if err := json.Unmarshal([]byte(row.Detail), &detail); err != nil {
+		t.Fatalf("解析失败日志详情失败: %v", err)
+	}
+	if detail["stage"] != "policy" || detail["error_code"] != "invalid_request" {
+		t.Errorf("解析失败日志详情不完整: %v", detail)
+	}
+	if detail["original_filename"] != "invalid-policy.png" {
+		t.Errorf("失败日志文件名 = %v", detail["original_filename"])
+	}
 }
 
 func TestAdminListOneImgBuckets(t *testing.T) {

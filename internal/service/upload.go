@@ -28,6 +28,9 @@ import (
 // MaxUploadSize 是单次上传的硬上限: 后端无分片能力, 超过该体积直接拒绝.
 const MaxUploadSize int64 = 2 << 30
 
+// maxAuditErrorBytes 限制失败日志中的原始错误长度.
+const maxAuditErrorBytes = 2048
+
 // Upload 实现上传流程: 校验, 哈希层与路径层冲突检查, 外部写入, 记录入库与配额计费.
 type Upload struct {
 	db       *gorm.DB
@@ -215,8 +218,57 @@ func (u *Upload) allowRateLimit(principal *Principal) error {
 	return apperr.ErrRateLimited.WithDetails(map[string]any{"retry_after_seconds": seconds})
 }
 
-// Upload 执行上传.
+// Upload 执行上传, 并在失败时写入日志.
 func (u *Upload) Upload(ctx context.Context, req UploadRequest) (*UploadResult, error) {
+	result, err := u.upload(ctx, req)
+	if err != nil {
+		u.RecordFailure(req, "upload", err)
+	}
+	return result, err
+}
+
+// RecordFailure 写入上传失败日志; 由 API 层用于预检与解析阶段的失败.
+func (u *Upload) RecordFailure(req UploadRequest, stage string, err error) {
+	if u == nil || u.audit == nil || err == nil || req.Principal == nil || req.Principal.User == nil {
+		return
+	}
+	apiErr := apperr.From(err)
+	detail := map[string]any{
+		"success":    false,
+		"stage":      stage,
+		"source":     sourceOrDefault(req.Source),
+		"error":      truncate(err.Error(), maxAuditErrorBytes),
+		"error_code": apiErr.Code,
+		"status":     apiErr.Status,
+	}
+	if apiErr.Details != nil {
+		detail["error_details"] = apiErr.Details
+	}
+	var targetID *int64
+	targetType := ""
+	if req.PolicyID != nil {
+		policyID := *req.PolicyID
+		targetID = &policyID
+		targetType = "policy"
+		detail["policy_id"] = policyID
+	}
+	if req.Spooled != nil {
+		detail["size"] = req.Spooled.Hashes.Size
+		detail["original_filename"] = truncate(req.Spooled.Filename, maxAuditFilenameBytes)
+	}
+	u.audit.Recordf(Entry{
+		UserID:     &req.Principal.User.ID,
+		Action:     "upload_failed",
+		TargetType: targetType,
+		TargetID:   targetID,
+		Detail:     detail,
+		IP:         req.ClientIP,
+		UserAgent:  req.UserAgent,
+	})
+}
+
+// upload 执行上传主流程.
+func (u *Upload) upload(ctx context.Context, req UploadRequest) (*UploadResult, error) {
 	if req.Principal == nil || req.Principal.User == nil {
 		return nil, apperr.ErrUnauthorized
 	}

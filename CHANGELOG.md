@@ -1,3 +1,15 @@
+# v0.7.1
+
+## 变更
+
+- 输入框聚焦高亮统一为 Kumo Input 的细描边, SizeInput 与 TagsInput 不再使用加粗焦点环.
+- 管理后台“操作日志”更名为“日志”.
+- 上传成功与失败都写入日志: 失败动作记为 `upload_failed`, 目标为存储策略, 详情包含阶段, 来源, 文件名, 大小, 错误码, HTTP 状态与原始错误; 覆盖预检, 请求解析, 策略解析与服务层上传失败.
+
+## 修复
+
+- Telegraph 驱动补充浏览器请求头 (User-Agent, Origin, Referer, Sec-Fetch), 通过 Cloudflare 基础浏览器校验; 检测到 403 托管质询时返回明确的 Cloudflare 防护提示.
+
 # v0.7.0
 
 ## 移除

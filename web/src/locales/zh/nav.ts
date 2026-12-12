@@ -14,6 +14,6 @@ export const nav = {
   adminPolicies: '存储策略',
   adminSettings: '系统设置',
   adminTasks: '维护队列',
-  adminLogs: '操作日志',
+  adminLogs: '日志',
   userMenu: '用户菜单',
 };
