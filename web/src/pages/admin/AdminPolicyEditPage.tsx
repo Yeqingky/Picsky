@@ -106,6 +106,7 @@ const TYPE_OPTIONS = [
   'acgfaka',
   'colorful',
   'littlepan',
+  'telegraph',
 ] as const;
 
 const CONFLICT_OPTIONS: readonly ConflictPolicy[] = ['rename', 'skip'];
@@ -182,6 +183,7 @@ const NEW_TYPE_TRAITS: Record<
   acgfaka: { capabilities: ['upload'], distributionModes: ['remote'], urlFromBackend: true },
   colorful: { capabilities: ['upload'], distributionModes: ['remote'], urlFromBackend: true },
   littlepan: { capabilities: ['upload'], distributionModes: ['remote'], urlFromBackend: true },
+  telegraph: { capabilities: ['upload'], distributionModes: ['remote'], urlFromBackend: true },
 };
 
 /** 新建策略选择后端后自动填入的提示文字 (普通用户可见的简单限制) */
@@ -193,6 +195,7 @@ const DEFAULT_HINT_KEYS: Record<string, string> = {
   nodeimage: 'adminPolicies.edit.defaultHint.nodeimage',
   colorful: 'adminPolicies.edit.defaultHint.colorful',
   littlepan: 'adminPolicies.edit.defaultHint.littlepan',
+  telegraph: 'adminPolicies.edit.defaultHint.telegraph',
   acgfaka: 'adminPolicies.edit.defaultHint.acgfaka',
 };
 
@@ -210,6 +213,7 @@ const TYPE_HIDDEN_TABS: Record<string, readonly string[]> = {
   acgfaka: [...URL_BACKEND_HIDDEN_TABS],
   colorful: [...URL_BACKEND_HIDDEN_TABS],
   littlepan: [...URL_BACKEND_HIDDEN_TABS],
+  telegraph: [...URL_BACKEND_HIDDEN_TABS],
 };
 
 const TAB_ICON_CLASS = 'size-4 shrink-0';
@@ -894,7 +898,8 @@ export default function AdminPolicyEditPage() {
       (!formURLFromBackend ||
         form.type === 'cloudreve' ||
         form.type === 'oneimg' ||
-        form.type === 'acgfaka') &&
+        form.type === 'acgfaka' ||
+        form.type === 'telegraph') &&
       form.endpoint.trim() === ''
     ) {
       next.endpoint = t('adminPolicies.edit.error.endpointRequired');
@@ -1125,7 +1130,7 @@ export default function AdminPolicyEditPage() {
                     endpoint: form.endpoint.trim(),
                     auto_login: form.autoLogin ? 'true' : 'false',
                   }
-                : form.type === 'colorful' || form.type === 'littlepan'
+                : form.type === 'colorful' || form.type === 'littlepan' || form.type === 'telegraph'
                   ? { endpoint: form.endpoint.trim() }
                   : {},
           urls: formURLPrefixOverride ? urlRows : [],
@@ -1857,6 +1862,7 @@ export default function AdminPolicyEditPage() {
   const isLittlePan = form.type === 'littlepan';
   const isFtp = form.type === 'ftp';
   const isNodeimage = form.type === 'nodeimage';
+  const isTelegraph = form.type === 'telegraph';
   const supportedDistributionModes = distributionModesForType(form.type);
 
   const credentialFields = (
@@ -2173,7 +2179,9 @@ export default function AdminPolicyEditPage() {
                       ? t('adminPolicies.edit.field.ftpEndpoint')
                       : isS3
                         ? t('adminPolicies.edit.field.s3Endpoint')
-                        : t('adminPolicies.edit.field.endpoint')
+                        : isTelegraph
+                          ? t('adminPolicies.edit.field.telegraphEndpoint')
+                          : t('adminPolicies.edit.field.endpoint')
                   }
                   error={errorFor('endpoint')}
                   hint={
@@ -2211,6 +2219,8 @@ export default function AdminPolicyEditPage() {
                         </ExternalLink>{' '}
                         {t('adminPolicies.edit.field.littlepanEndpointHintSuffix')}
                       </>
+                    ) : isTelegraph ? (
+                      t('adminPolicies.edit.field.telegraphEndpointHint')
                     ) : (
                       t('adminPolicies.edit.field.endpointHint')
                     )
@@ -2244,7 +2254,9 @@ export default function AdminPolicyEditPage() {
                                   ? t('adminPolicies.edit.field.colorfulEndpointPlaceholder')
                                   : isLittlePan
                                     ? t('adminPolicies.edit.field.littlepanEndpointPlaceholder')
-                                    : t('adminPolicies.edit.field.endpointPlaceholder')
+                                    : isTelegraph
+                                      ? t('adminPolicies.edit.field.telegraphEndpointPlaceholder')
+                                      : t('adminPolicies.edit.field.endpointPlaceholder')
                     }
                     aria-invalid={errorFor('endpoint') !== undefined}
                     required={!isS3}
@@ -2697,6 +2709,7 @@ export default function AdminPolicyEditPage() {
                 !isOneImg &&
                 !isAcgFaka &&
                 !isNodeimage &&
+                !isTelegraph &&
                 form.type !== 'colorful' &&
                 !isLittlePan &&
                 credentialFields}

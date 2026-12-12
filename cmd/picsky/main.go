@@ -36,6 +36,7 @@ import (
 	_ "github.com/yeqingky/Picsky/internal/storage/oneimg"
 	_ "github.com/yeqingky/Picsky/internal/storage/s3"
 	_ "github.com/yeqingky/Picsky/internal/storage/sobot"
+	_ "github.com/yeqingky/Picsky/internal/storage/telegraph"
 	_ "github.com/yeqingky/Picsky/internal/storage/webdav"
 )
 

@@ -36,9 +36,11 @@ PicSky 是一个运行在服务器上的图床系统, 同时也是一个图床�
 | FTP | 远程 |  |
 | Cloudreve | 远程 | 支持账号密码或 Refresh Token 登录 |
 | 初春图床 | 远程 | API Token 鉴权; 支持远端缩略图 |
+| Nodeimage | 远程 | API Key 鉴权; 删除同步; 单文件上限约 50 MiB |
 | 异次元店铺系统 | 远程 | Cookie 或账号密码登录; 仅 PNG / JPEG / WebP, 单文件上限 10 MiB |
 | 彩虹外链网盘 | 远程 | 基于公开上传接口 |
 | LittlePan | 远程 | 基于公开上传接口 |
+| Telegraph | 远程 | 基于公开上传接口 |
 | 秘塔 | 远程 | 随时失效; 服务端转 WebP; 单文件上限约 200 MiB |
 | Sobot | 远程 | 随时失效; 单文件上限 50 MiB |
 | 思琳中国 | 远程 | 随时失效; 仅 PNG / JPEG / GIF; 单文件上限约 20 MiB |
@@ -78,7 +80,7 @@ cd web && npm run dev                # 前端 dev server, 代理 /api 到后端
 
 ## TODO
 
-- [ ] 支持 [ZFile](https://api.zfile.vip/) SFTP [LSKY-Pro](https://github.com/lsky-org/lsky-pro) [简单图床](https://github.com/icret/EasyImages2.0) [Telegraph](https://github.com/0-RTT/telegraph)
+- [ ] 支持 [ZFile](https://api.zfile.vip/) SFTP [LSKY-Pro](https://github.com/lsky-org/lsky-pro) [简单图床](https://github.com/icret/EasyImages2.0)
 
 
 ## 许可

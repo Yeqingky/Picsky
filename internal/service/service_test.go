@@ -38,6 +38,7 @@ import (
 
 	_ "github.com/yeqingky/Picsky/internal/storage/ftp"
 	_ "github.com/yeqingky/Picsky/internal/storage/nodeimage"
+	_ "github.com/yeqingky/Picsky/internal/storage/telegraph"
 	_ "github.com/yeqingky/Picsky/internal/storage/webdav"
 )
 
@@ -3080,6 +3081,52 @@ func TestNodeimagePolicyCreate(t *testing.T) {
 	}
 	if !adapter.Capabilities().Has(storage.CapDelete) {
 		t.Fatal("Nodeimage 驱动应声明删除能力")
+	}
+}
+
+func TestTelegraphPolicyCreateAndUpload(t *testing.T) {
+	f := newFixture(t)
+	var uploads int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/upload" {
+			http.NotFound(w, r)
+			return
+		}
+		if err := r.ParseMultipartForm(1 << 20); err != nil {
+			http.Error(w, "bad multipart", http.StatusBadRequest)
+			return
+		}
+		if _, _, err := r.FormFile("file"); err != nil {
+			http.Error(w, "missing file", http.StatusBadRequest)
+			return
+		}
+		uploads++
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[{"src":"/file/integration.png"}]`))
+	}))
+	defer server.Close()
+
+	policy, err := f.svc.Policies.Create(service.PolicyInput{
+		Name:           "Telegraph",
+		Type:           "telegraph",
+		Distribution:   model.DistributionRemote,
+		Enabled:        new(true),
+		PathTemplate:   "{md5}.{ext}",
+		ConflictPolicy: model.ConflictRename,
+		Config:         map[string]string{"endpoint": server.URL},
+	}, f.admin, "127.0.0.1", "test-agent")
+	if err != nil {
+		t.Fatalf("创建 Telegraph 策略失败: %v", err)
+	}
+	result := f.mustUpload(f.admin, &policy.ID, "telegraph.png", pngBytes(t, 707, 8, 8))
+	if uploads != 1 {
+		t.Fatalf("上传请求数 = %d, 期望 1", uploads)
+	}
+	if result.Record.URL != server.URL+"/file/integration.png" {
+		t.Fatalf("记录直链 = %q", result.Record.URL)
+	}
+	if result.Record.RelPath != "file/integration.png" || result.Record.ObjectKey != "file/integration.png" {
+		t.Fatalf("记录路径不符: rel=%q object=%q", result.Record.RelPath, result.Record.ObjectKey)
 	}
 }
 
