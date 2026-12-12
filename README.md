@@ -2,7 +2,7 @@
   <img src="web/public/logo.png" width="80" height="80" alt="">
 </p>
 
-<h1 align="center">Pail</h1>
+<h1 align="center">PicSky</h1>
 
 <p align="center">
   基于Go的图床系统和图床客户端. <br>
