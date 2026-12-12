@@ -87,8 +87,11 @@ func run() error {
 	if err := router.SetTrustedProxies(nil); err != nil {
 		return err
 	}
-	// 访问日志不记录查询串, 避免客户端把凭据放在 URL 中时泄漏密钥.
-	router.Use(gin.LoggerWithConfig(gin.LoggerConfig{SkipQueryString: true}))
+	// 访问日志不记录查询串, 避免客户端把凭据放在 URL 中时泄漏密钥; 健康探活不写访问日志, 避免容器探针刷屏.
+	router.Use(gin.LoggerWithConfig(gin.LoggerConfig{
+		SkipQueryString: true,
+		SkipPaths:       []string{config.WebAPIPrefix + "/health"},
+	}))
 	api.New(services, cfg, log).Register(router)
 
 	types := make([]string, 0, 4)
